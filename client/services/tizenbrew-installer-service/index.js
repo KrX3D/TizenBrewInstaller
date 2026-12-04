@@ -27,9 +27,10 @@ module.exports.onStart = function () {
     const { join, dirname } = require('path');
     const { parsePackage, installPackage } = require('./utils/PackageInstallation.js');
     const { Connection, Events } = require('./utils/wsCommunication.js');
-    const { homedir, networkInterfaces } = require('os');
+    const { homedir, networkInterfaces, tmpdir } = require('os');
     const AccessInfoHTMLPage = require('./utils/HTMLPage.js');
     const GitHubTokenHTMLPage = require('./utils/GitHubTokenHTMLPage.js');
+    const RemoteHTMLPage = require('./utils/RemoteHTMLPage.js');
     const PushFile = require('./utils/FilePusher.js');
 
     let WebSocket;
@@ -45,19 +46,93 @@ module.exports.onStart = function () {
 
     const app = express();
 
-    // 8091 listens on every interface so a phone can reach the token page,
-    // but the WebSocket API behind it can install packages. Only the TV
-    // itself (or the PC running the desktop build) gets anything except the
-    // token page; the token page needs the PIN that is in the QR code.
+    // 8091 listens on every interface so a phone or PC can reach the browser
+    // pages (/remote and /github-token), but the WebSocket API behind it can
+    // install packages. Only the TV itself (or the PC running the desktop
+    // build) gets anything else. Every action from the network needs the PIN
+    // shown on the TV (also in its QR code); wrong PINs are throttled.
     function isLoopback(addr) {
         return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
     }
-    const REMOTE_PIN = String(Math.floor(1000 + Math.random() * 9000));
+    const REMOTE_PIN = String(Math.floor(100000 + Math.random() * 900000));
     const GITHUB_TOKEN_PATH = '/github-token';
+    const REMOTE_PATH = '/remote';
+    const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+    function isRemotePath(path) {
+        return path === GITHUB_TOKEN_PATH || path === REMOTE_PATH || path.indexOf(REMOTE_PATH + '/') === 0;
+    }
     app.use((req, res, next) => {
-        if (isLoopback(req.socket.remoteAddress) || req.path === GITHUB_TOKEN_PATH) return next();
-        res.status(403).send('Only the GitHub token page is reachable from the network.');
+        if (isLoopback(req.socket.remoteAddress) || isRemotePath(req.path)) return next();
+        res.status(403).send('Only the browser pages (/remote) are reachable from the network.');
     });
+
+    // At most 5 wrong PINs per minute, so the PIN cannot be guessed.
+    const pinFailures = [];
+    function checkPin(req, res) {
+        if (isLoopback(req.socket.remoteAddress)) return true;
+        const now = Date.now();
+        while (pinFailures.length && now - pinFailures[0] > 60000) pinFailures.shift();
+        if (pinFailures.length >= 5) {
+            res.status(429).json({ code: 'pinLocked', error: 'Too many wrong PINs. Wait a minute and try again.' });
+            return false;
+        }
+        const pin = String(req.get('x-pin') || (req.body && req.body.pin) || req.query.pin || '').trim();
+        if (pin === REMOTE_PIN) return true;
+        pinFailures.push(now);
+        res.status(403).json({ code: 'pin', error: 'Wrong PIN. Check the PIN shown on the TV.' });
+        return false;
+    }
+    function requireUI(res) {
+        if (wsClient) return true;
+        res.status(503).json({ code: 'notOpen', error: 'TizenBrew Installer is not open on the TV. Open it and try again.' });
+        return false;
+    }
+
+    // Last install progress, so the browser page can show it.
+    let remoteStatus = { seq: 0, kind: 'idle' };
+    function setRemoteStatus(next) {
+        remoteStatus = Object.assign({ seq: remoteStatus.seq + 1, at: Date.now() }, next);
+    }
+    function recordStatus(data) {
+        if (!data) return;
+        const payload = data.payload;
+        if (data.type === Events.InstallationStatus) {
+            setRemoteStatus({ kind: payload === 'installStatus.installed' ? 'done' : 'progress', key: payload });
+        } else if (data.type === Events.Error) {
+            if (payload && typeof payload === 'object') setRemoteStatus({ kind: 'error', key: payload.key, args: payload.args });
+            else setRemoteStatus({ kind: 'error', key: String(payload) });
+        } else if (data.type === Events.ConnectToTV && payload && !payload.success) {
+            setRemoteStatus({ kind: 'error', key: 'remote.notConnectedToTV' });
+        } else if (data.type === Events.InstallPackage && payload) {
+            if (payload.response === 2) {
+                setRemoteStatus({ kind: 'error', key: 'remote.needsCertificate' });
+            } else if (payload.response === 0) {
+                const failed = String(payload.result || '').split('\n').filter(line => line.indexOf('install failed') !== -1)[0];
+                setRemoteStatus(failed ? { kind: 'error', key: 'installStatus.installFailed', args: { line: failed } } : { kind: 'done', key: 'installStatus.installed' });
+            }
+        }
+    }
+
+    // Requests from the browser that change the UI's saved repos and lists:
+    // the UI owns that data, so it is asked over the WebSocket and answers
+    // with the new state.
+    let remoteRequestId = 0;
+    const pendingRemote = {};
+    function askUI(request, timeoutMs) {
+        return new Promise((resolve, reject) => {
+            const id = ++remoteRequestId;
+            const timer = setTimeout(() => {
+                delete pendingRemote[id];
+                reject(new Error('The TV did not answer in time.'));
+            }, timeoutMs);
+            pendingRemote[id] = (reply) => {
+                clearTimeout(timer);
+                delete pendingRemote[id];
+                resolve(reply);
+            };
+            wsClient.send(wsClient.Event(Events.RemoteSources, Object.assign({ id }, request)));
+        });
+    }
 
     if (!isTV) {
         console.log('Open up http://localhost:8091/ui/dist/index.html to access the TizenBrew Installer.');
@@ -79,18 +154,77 @@ module.exports.onStart = function () {
         res.send(GitHubTokenHTMLPage);
     });
     app.post(GITHUB_TOKEN_PATH, express.urlencoded({ extended: false }), (req, res) => {
-        if (!isLoopback(req.socket.remoteAddress) && String((req.body && req.body.pin) || '').trim() !== REMOTE_PIN) {
-            return res.status(403).json({ error: 'Wrong PIN. Scan the QR code on the TV again.' });
-        }
+        if (!checkPin(req, res)) return;
         const token = String((req.body && req.body.token) || '').trim();
         if (!/^[A-Za-z0-9_]{20,255}$/.test(token)) {
-            return res.status(400).json({ error: 'That does not look like a GitHub token.' });
+            return res.status(400).json({ code: 'badToken', error: 'That does not look like a GitHub token.' });
         }
-        if (!wsClient) {
-            return res.status(503).json({ error: 'TizenBrew Installer is not open on the TV. Open it and try again.' });
-        }
+        if (!requireUI(res)) return;
         wsClient.send(wsClient.Event(Events.GitHubToken, { token }));
         res.json({ ok: true });
+    });
+
+    // Browser main page: install a file from the PC, manage saved repos and
+    // repo lists, open the token page.
+    app.get(REMOTE_PATH, (_, res) => {
+        res.send(RemoteHTMLPage);
+    });
+    app.get(REMOTE_PATH + '/api/state', (req, res) => {
+        if (!checkPin(req, res)) return;
+        res.json({ uiOpen: !!wsClient, status: remoteStatus });
+    });
+    app.post(REMOTE_PATH + '/api/install', (req, res) => {
+        if (!checkPin(req, res) || !requireUI(res)) return req.resume();
+        let name = String(req.get('x-file-name') || 'package');
+        try { name = decodeURIComponent(name); } catch (_) {}
+        name = name.replace(/[^\w.\- ()]/g, '_').slice(0, 100);
+        const chunks = [];
+        let size = 0;
+        let tooBig = false;
+        req.on('data', chunk => {
+            if (tooBig) return;
+            size += chunk.length;
+            if (size > MAX_UPLOAD_BYTES) { tooBig = true; return; }
+            chunks.push(chunk);
+        });
+        req.on('end', () => {
+            if (tooBig) return res.status(413).json({ code: 'tooBig', error: 'The file is larger than 200 MB.' });
+            const buffer = Buffer.concat(chunks);
+            // .wgt and .tpk are zip files.
+            if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
+                return res.status(400).json({ code: 'notPackage', error: 'That is not a .wgt or .tpk package.' });
+            }
+            if (!requireUI(res)) return;
+            try {
+                let path;
+                if (isTV) {
+                    const dir = '/home/owner/share/tmp/sdk_tools';
+                    if (!existsSync(dir)) mkdirRecursive(dir);
+                    path = dir + '/remote-upload.pkg';
+                } else {
+                    path = join(tmpdir(), 'tizenbrew-remote-upload.pkg');
+                }
+                writeFileSync(path, buffer);
+                setRemoteStatus({ kind: 'progress', key: 'remote.sent' });
+                wsClient.send(wsClient.Event(Events.RemoteInstall, { path, name }));
+                res.json({ ok: true, seq: remoteStatus.seq });
+            } catch (err) {
+                res.status(500).json({ error: err.message });
+            }
+        });
+    });
+    const REMOTE_SOURCE_ACTIONS = ['get', 'addRepo', 'removeRepo', 'toggleLock', 'addList', 'removeList', 'toggleList', 'sync'];
+    app.post(REMOTE_PATH + '/api/sources', express.json({ limit: '16kb' }), (req, res) => {
+        if (!checkPin(req, res) || !requireUI(res)) return;
+        const action = String((req.body && req.body.action) || '');
+        if (REMOTE_SOURCE_ACTIONS.indexOf(action) === -1) return res.status(400).json({ error: 'Unknown action.' });
+        const value = String((req.body && req.body.value) || '').trim().slice(0, 300);
+        askUI({ action, value }, action === 'sync' ? 30000 : 5000)
+            .then(reply => {
+                if (reply.error) return res.status(400).json({ code: reply.error, error: reply.error });
+                res.json({ ok: true, data: reply.data });
+            })
+            .catch(err => res.status(504).json({ code: 'timeout', error: err.message }));
     });
 
     function lanAddresses() {
@@ -197,7 +331,15 @@ module.exports.onStart = function () {
 
     wsServer.on('connection', (ws) => {
         const wsConn = new Connection(ws);
+        const rawSend = wsConn.send.bind(wsConn);
+        wsConn.send = (data) => {
+            recordStatus(data);
+            rawSend(data);
+        };
         wsClient = wsConn;
+        ws.on('close', () => {
+            if (wsClient === wsConn) wsClient = null;
+        });
         ws.on('message', (message) => {
             let msg;
             try {
@@ -349,8 +491,15 @@ module.exports.onStart = function () {
                 }
 
                 case Events.GitHubTokenAddress: {
-                    const urls = lanAddresses().map(ip => `http://${ip}:8091${GITHUB_TOKEN_PATH}?pin=${REMOTE_PIN}`);
-                    wsConn.send(wsConn.Event(Events.GitHubTokenAddress, { urls }));
+                    const ips = lanAddresses();
+                    const urls = ips.map(ip => `http://${ip}:8091${GITHUB_TOKEN_PATH}?pin=${REMOTE_PIN}`);
+                    const remoteUrls = ips.map(ip => `http://${ip}:8091${REMOTE_PATH}`);
+                    wsConn.send(wsConn.Event(Events.GitHubTokenAddress, { urls, remoteUrls, pin: REMOTE_PIN }));
+                    break;
+                }
+
+                case Events.RemoteSources: {
+                    if (payload && pendingRemote[payload.id]) pendingRemote[payload.id](payload);
                     break;
                 }
 

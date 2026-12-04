@@ -30,9 +30,10 @@ const gitHubTokenHtmlPage = `<!DOCTYPE html>
     </ol>
     <a class="button" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=TizenBrew%20Installer&description=Raises%20the%20GitHub%20API%20limit%20for%20the%20TizenBrew%20Installer" data-t="create"></a>
     <input id="token" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_... / ghp_...">
-    <input id="pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" style="display:none;margin-top:12px">
+    <input id="pin" type="text" inputmode="numeric" maxlength="6" autocomplete="off" style="display:none;margin-top:12px">
     <button id="save" data-t="save"></button>
     <p id="status"></p>
+    <a id="back" class="button" href="/remote" data-t="back"></a>
 </div>
 <script>
     var de = /^de/i.test(navigator.language || '');
@@ -48,7 +49,12 @@ const gitHubTokenHtmlPage = `<!DOCTYPE html>
         sending: 'Wird gesendet...',
         done: 'Gespeichert. Der Token ist jetzt auf dem TV, diese Seite kann geschlossen werden.',
         failed: 'Fehler: ',
-        pinHint: 'PIN vom TV (4 Ziffern)'
+        pinHint: 'PIN vom TV (6 Ziffern)',
+        back: 'Zurück zur Übersicht',
+        pin: 'Falsche PIN. Bitte die PIN vom TV prüfen.',
+        pinLocked: 'Zu viele falsche PINs. Bitte eine Minute warten.',
+        notOpen: 'TizenBrew Installer ist auf dem TV nicht geöffnet. Bitte öffnen und erneut versuchen.',
+        badToken: 'Das sieht nicht wie ein GitHub-Token aus.'
     } : {
         title: 'GitHub token for TizenBrew Installer',
         intro: 'Without a token GitHub allows only 60 requests per hour. With one it allows 5000.',
@@ -61,7 +67,8 @@ const gitHubTokenHtmlPage = `<!DOCTYPE html>
         sending: 'Sending...',
         done: 'Saved. The token is on the TV now, you can close this page.',
         failed: 'Error: ',
-        pinHint: 'PIN shown on the TV (4 digits)'
+        pinHint: 'PIN shown on the TV (6 digits)',
+        back: 'Back to overview'
     };
     var nodes = document.querySelectorAll('[data-t]');
     for (var i = 0; i < nodes.length; i++) nodes[i].textContent = T[nodes[i].getAttribute('data-t')];
@@ -69,6 +76,7 @@ const gitHubTokenHtmlPage = `<!DOCTYPE html>
     var pinInput = document.getElementById('pin');
     pinInput.placeholder = T.pinHint;
     if (pinMatch) pinInput.value = pinMatch[1]; else pinInput.style.display = 'block';
+    if (pinMatch) document.getElementById('back').href = '/remote?pin=' + pinMatch[1];
     var status = document.getElementById('status');
     document.getElementById('save').addEventListener('click', function () {
         var token = document.getElementById('token').value.trim();
@@ -87,7 +95,7 @@ const gitHubTokenHtmlPage = `<!DOCTYPE html>
                 document.getElementById('token').value = '';
             } else {
                 status.className = 'err';
-                status.textContent = T.failed + (res.error || ('HTTP ' + xhr.status));
+                status.textContent = (res.code && T[res.code]) || (T.failed + (res.error || ('HTTP ' + xhr.status)));
             }
         };
         xhr.onerror = function () { status.className = 'err'; status.textContent = T.failed + 'network'; };

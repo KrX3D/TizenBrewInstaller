@@ -2,6 +2,7 @@ import i18next from 'i18next';
 import { recordInstalledAppId } from '../utils/versionInfo.js';
 import { getGitHubToken, setGitHubToken, formatResetTime } from '../utils/githubToken.js';
 import { onInstallProgress, onInstallResult, onInstallError, onInstallFatal } from '../utils/installQueue.js';
+import { runRemoteSourcesAction } from '../utils/remoteSources.js';
 
 const Events = {
     InstallPackage:           1,
@@ -13,6 +14,8 @@ const Events = {
     InstallFile:              7,
     GitHubTokenAddress:       8,
     GitHubToken:              9,
+    RemoteInstall:            10,
+    RemoteSources:            11,
 };
 
 // The service sends either a plain string (often an i18n key) or
@@ -85,7 +88,21 @@ class Client {
             }
             case Events.GitHubTokenAddress: {
                 this.context.dispatch({ type: 'SET_GITHUB_TOKEN_URLS', payload: payload.urls || [] });
+                this.context.dispatch({ type: 'SET_REMOTE_ACCESS', payload: { urls: payload.remoteUrls || [], pin: payload.pin || '' } });
                 break;
+            }
+            // A .wgt/.tpk uploaded from the browser page: install it like a USB file.
+            case Events.RemoteInstall: {
+                if (!payload || !payload.path) break;
+                if (toast) toast.info(i18next.t('remoteAccess.installToast', { name: payload.name || '' }), 5000);
+                this.send({ type: Events.InstallPackage, payload: { url: payload.path } });
+                break;
+            }
+            case Events.RemoteSources: {
+                const id = payload && payload.id;
+                runRemoteSourcesAction(payload || {}, this.context.dispatch)
+                    .catch(err => ({ error: String((err && err.message) || err) }))
+                    .then(reply => this.send({ type: Events.RemoteSources, payload: { id, ...reply } }));
             }
             case Events.GitHubToken: {
                 if (payload && payload.token) {

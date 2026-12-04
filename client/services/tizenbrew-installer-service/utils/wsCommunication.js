@@ -22,6 +22,8 @@ const Events = {
     InstallFile:              7,
     GitHubTokenAddress:       8,
     GitHubToken:              9,
+    RemoteInstall:            10,
+    RemoteSources:            11,
 };
 
 module.exports = { Connection, Events };
