@@ -247,6 +247,17 @@ export function runRemoteRequest(request, client, installEvent) {
                         function(err) { resolve({ error: 'launchFailed: ' + (err && err.message) }); });
                 } catch (err) { resolve({ error: 'launchFailed: ' + (err && err.message) }); }
             });
+        case 'appExists':
+            // Used after an uninstall: the shell output differs between
+            // firmwares, the app registry does not.
+            if (!hasTizen() || !tizen.application.getAppInfo) return Promise.resolve({ error: 'noTizen' });
+            try {
+                tizen.application.getAppInfo(String(value));
+                return Promise.resolve({ data: { exists: true } });
+            } catch (err) {
+                if (err && err.name === 'NotFoundError') return Promise.resolve({ data: { exists: false } });
+                return Promise.resolve({ error: 'appsFailed: ' + (err.message || err.name) });
+            }
         case 'tvInfo':
             return tvInfo();
         default:

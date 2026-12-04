@@ -232,7 +232,7 @@ module.exports.onStart = function () {
     const UI_ACTIONS = {
         get: 5000, addRepo: 5000, removeRepo: 5000, toggleLock: 5000, addList: 5000, removeList: 5000, toggleList: 5000,
         sync: 30000, overview: 20000, versions: 45000, releases: 20000, installRepo: 5000, updateAll: 45000,
-        tokenStatus: 5000, removeToken: 5000, backup: 5000, restore: 5000, apps: 20000, launchApp: 5000, tvInfo: 10000
+        tokenStatus: 5000, removeToken: 5000, backup: 5000, restore: 5000, apps: 20000, appExists: 5000, launchApp: 5000, tvInfo: 10000
     };
     const LOGGED_ACTIONS = { addRepo: 1, removeRepo: 1, addList: 1, removeList: 1, installRepo: 1, updateAll: 1, removeToken: 1, restore: 1, launchApp: 1 };
     app.post(REMOTE_PATH + '/api/ui', express.json({ limit: '512kb' }), (req, res) => {
@@ -296,7 +296,7 @@ module.exports.onStart = function () {
     // sdb shell commands go one at a time; the TV allows only the
     // whitelisted "0 <command>" form (vd_appinstall, vd_appuninstall, applist...).
     let shellChain = Promise.resolve();
-    function runShell(command) {
+    function runShell(command, doneMarker) {
         const run = () => {
             if (isTV && !isTizen3 && canConnectToDevice === false) return Promise.reject(new Error('errors.debuggingNotEnabled'));
             if (!isTV && (!adbClient || !isConnected)) return Promise.reject(new Error('remote.notConnectedToTV'));
@@ -318,8 +318,15 @@ module.exports.onStart = function () {
                 };
                 const timer = setTimeout(finish, 60000);
                 const stream = client.createStream('shell:' + command);
-                stream.on('data', chunk => { data += chunk; });
+                stream.on('data', chunk => {
+                    data += chunk;
+                    // vd_app* commands print "spend time ..." as their last line.
+                    if (doneMarker && data.indexOf(doneMarker) !== -1) finish();
+                });
                 stream.on('error', err => { data += `\nERROR: ${err}`; finish(); });
+                // adbhost answers the device's CLSE with stream.end(), which
+                // only emits 'finish' (never 'end'/'close').
+                stream.on('finish', finish);
                 stream.on('end', finish);
                 stream.on('close', finish);
             }));
@@ -340,14 +347,18 @@ module.exports.onStart = function () {
         if (isTV && isTizen3) {
             try { result = Promise.resolve(execSync(`wascmd -u ${id}`, { encoding: 'utf8' })); } catch (err) { result = Promise.resolve(String(err.stdout || err.message)); }
         } else {
-            result = runShell(`0 vd_appuninstall ${id}`);
+            result = runShell(`0 vd_appuninstall ${id}`, 'spend time');
         }
         result
             .then(output => {
-                const text = String(output || '').trim();
-                const failed = !text || /fail|error|not allowed|not removable|invalid|no such/i.test(text);
-                logActivity({ kind: failed ? 'error' : 'done', key: failed ? 'remote.uninstallFailed' : 'remote.uninstalled', args: { value: id, line: text.split('\n').filter(Boolean).slice(-1)[0] || '' } });
-                res.json({ ok: !failed, output: text });
+                const text = String(output || '').replace(/\0/g, '').trim();
+                const failRe = /fail|error|not allowed|not removable|invalid|no such|not installed|not exist/i;
+                const lines = text.split('\n').map(l => l.trim()).filter(l => l && !/^spend time/i.test(l));
+                // A guess only: the page double-checks with the TV app whether the app is gone.
+                const failed = !text || failRe.test(text);
+                const line = lines.filter(l => failRe.test(l))[0] || lines.slice(-1)[0] || '';
+                logActivity({ kind: 'info', key: 'remote.uninstallFinished', args: { value: id, line: line || '-' } });
+                res.json({ ok: !failed, output: text, line });
             })
             .catch(err => {
                 logActivity({ kind: 'error', key: 'remote.uninstallFailed', args: { value: id, line: err.message } });
