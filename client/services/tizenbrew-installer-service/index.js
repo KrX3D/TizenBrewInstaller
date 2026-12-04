@@ -28,6 +28,7 @@ module.exports.onStart = function () {
     const { parsePackage, installPackage } = require('./utils/PackageInstallation.js');
     const { Connection, Events } = require('./utils/wsCommunication.js');
     const { homedir, networkInterfaces, tmpdir } = require('os');
+    const { execSync } = require('child_process');
     const AccessInfoHTMLPage = require('./utils/HTMLPage.js');
     const GitHubTokenHTMLPage = require('./utils/GitHubTokenHTMLPage.js');
     const RemoteHTMLPage = require('./utils/RemoteHTMLPage.js');
@@ -90,8 +91,14 @@ module.exports.onStart = function () {
 
     // Last install progress, so the browser page can show it.
     let remoteStatus = { seq: 0, kind: 'idle' };
+    const activity = [];
+    function logActivity(entry) {
+        activity.push(Object.assign({ at: Date.now() }, entry));
+        if (activity.length > 100) activity.shift();
+    }
     function setRemoteStatus(next) {
         remoteStatus = Object.assign({ seq: remoteStatus.seq + 1, at: Date.now() }, next);
+        logActivity({ kind: next.kind, key: next.key, args: next.args });
     }
     function recordStatus(data) {
         if (!data) return;
@@ -134,17 +141,26 @@ module.exports.onStart = function () {
         });
     }
 
+    // The client folder (with ui/dist): inside the packaged desktop build it
+    // is in the pkg snapshot; otherwise it is found relative to this file,
+    // which is either the service source folder or its dist/ bundle.
+    function clientRoot() {
+        const snapshot = `${process.platform === 'win32' ? 'C:\\' : '/'}snapshot/client`;
+        if (existsSync(snapshot)) return snapshot;
+        const candidates = [join(__dirname, '../../'), join(__dirname, '../../../')];
+        for (let i = 0; i < candidates.length; i++) {
+            if (existsSync(join(candidates[i], 'ui/dist/index.html'))) return candidates[i];
+        }
+        return candidates[0];
+    }
+
     if (!isTV) {
         console.log('Open up http://localhost:8091/ui/dist/index.html to access the TizenBrew Installer.');
-        if (existsSync(`${process.platform === 'win32' ? 'C:\\' : '/'}snapshot/client`)) {
-            app.use(express.static(`${process.platform === 'win32' ? 'C:\\' : '/'}snapshot/client`));
-        } else app.use(express.static(join(__dirname, '../../')));
+        app.use(express.static(clientRoot()));
     }
 
     app.get('/ui/dist/index.html/desktop', (_, res) => {
-        if (existsSync(`${process.platform === 'win32' ? 'C:\\' : '/'}snapshot/client`)) {
-            res.sendFile(`${process.platform === 'win32' ? 'C:\\' : '/'}snapshot/client/ui/dist/index.html`);
-        } else res.sendFile((join(__dirname, '../../ui/dist/index.html')));
+        res.sendFile(join(clientRoot(), 'ui/dist/index.html'));
     });
 
     // Lets a phone or PC on the same network hand over a GitHub token, so
@@ -161,6 +177,7 @@ module.exports.onStart = function () {
         }
         if (!requireUI(res)) return;
         wsClient.send(wsClient.Event(Events.GitHubToken, { token }));
+        logActivity({ kind: 'done', key: 'remote.tokenReceived' });
         res.json({ ok: true });
     });
 
@@ -171,7 +188,25 @@ module.exports.onStart = function () {
     });
     app.get(REMOTE_PATH + '/api/state', (req, res) => {
         if (!checkPin(req, res)) return;
-        res.json({ uiOpen: !!wsClient, status: remoteStatus });
+        let hasCertificate = false;
+        try {
+            const config = readConfig();
+            hasCertificate = !!(config.authorCert && config.distributorCert && config.password);
+        } catch (_) {}
+        res.json({
+            uiOpen: !!wsClient,
+            status: remoteStatus,
+            activity: activity.slice(-50),
+            tv: {
+                isTV,
+                desktopConnected: !isTV && !!adbClient && isConnected,
+                tizen7OrHigher: !!isTizen7OrHigher,
+                tizen3: !!isTizen3,
+                developerMode: canConnectToDevice,
+                hasCertificate,
+                nodeVersion: process.version
+            }
+        });
     });
     app.post(REMOTE_PATH + '/api/install', (req, res) => {
         if (!checkPin(req, res) || !requireUI(res)) return req.resume();
@@ -189,42 +224,149 @@ module.exports.onStart = function () {
         });
         req.on('end', () => {
             if (tooBig) return res.status(413).json({ code: 'tooBig', error: 'The file is larger than 200 MB.' });
-            const buffer = Buffer.concat(chunks);
-            // .wgt and .tpk are zip files.
-            if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
-                return res.status(400).json({ code: 'notPackage', error: 'That is not a .wgt or .tpk package.' });
-            }
-            if (!requireUI(res)) return;
-            try {
-                let path;
-                if (isTV) {
-                    const dir = '/home/owner/share/tmp/sdk_tools';
-                    if (!existsSync(dir)) mkdirRecursive(dir);
-                    path = dir + '/remote-upload.pkg';
-                } else {
-                    path = join(tmpdir(), 'tizenbrew-remote-upload.pkg');
-                }
-                writeFileSync(path, buffer);
-                setRemoteStatus({ kind: 'progress', key: 'remote.sent' });
-                wsClient.send(wsClient.Event(Events.RemoteInstall, { path, name }));
-                res.json({ ok: true, seq: remoteStatus.seq });
-            } catch (err) {
-                res.status(500).json({ error: err.message });
-            }
+            storeUploadAndInstall(Buffer.concat(chunks), name, res);
         });
     });
-    const REMOTE_SOURCE_ACTIONS = ['get', 'addRepo', 'removeRepo', 'toggleLock', 'addList', 'removeList', 'toggleList', 'sync'];
-    app.post(REMOTE_PATH + '/api/sources', express.json({ limit: '16kb' }), (req, res) => {
+    // Actions the TV app (UI) carries out: it owns saved repos, lists, the
+    // token and the Tizen app APIs. Slow ones get a longer timeout.
+    const UI_ACTIONS = {
+        get: 5000, addRepo: 5000, removeRepo: 5000, toggleLock: 5000, addList: 5000, removeList: 5000, toggleList: 5000,
+        sync: 30000, overview: 20000, versions: 45000, releases: 20000, installRepo: 5000, updateAll: 45000,
+        tokenStatus: 5000, removeToken: 5000, backup: 5000, restore: 5000, apps: 20000, launchApp: 5000, tvInfo: 10000
+    };
+    const LOGGED_ACTIONS = { addRepo: 1, removeRepo: 1, addList: 1, removeList: 1, installRepo: 1, updateAll: 1, removeToken: 1, restore: 1, launchApp: 1 };
+    app.post(REMOTE_PATH + '/api/ui', express.json({ limit: '512kb' }), (req, res) => {
         if (!checkPin(req, res) || !requireUI(res)) return;
         const action = String((req.body && req.body.action) || '');
-        if (REMOTE_SOURCE_ACTIONS.indexOf(action) === -1) return res.status(400).json({ error: 'Unknown action.' });
-        const value = String((req.body && req.body.value) || '').trim().slice(0, 300);
-        askUI({ action, value }, action === 'sync' ? 30000 : 5000)
+        if (!UI_ACTIONS.hasOwnProperty(action)) return res.status(400).json({ code: 'unknownAction', error: 'Unknown action.' });
+        let value = req.body ? req.body.value : '';
+        if (typeof value === 'string') value = value.trim().slice(0, 500);
+        askUI({ action, value }, UI_ACTIONS[action])
             .then(reply => {
                 if (reply.error) return res.status(400).json({ code: reply.error, error: reply.error });
+                if (LOGGED_ACTIONS[action]) logActivity({ kind: 'info', key: 'remote.action.' + action, args: { value: typeof value === 'string' ? value : '' } });
                 res.json({ ok: true, data: reply.data });
             })
             .catch(err => res.status(504).json({ code: 'timeout', error: err.message }));
+    });
+
+    function storeUploadAndInstall(buffer, name, res) {
+        // .wgt and .tpk are zip files.
+        if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
+            return res.status(400).json({ code: 'notPackage', error: 'That is not a .wgt or .tpk package.' });
+        }
+        if (!requireUI(res)) return;
+        try {
+            let path;
+            if (isTV) {
+                const dir = '/home/owner/share/tmp/sdk_tools';
+                if (!existsSync(dir)) mkdirRecursive(dir);
+                path = dir + '/remote-upload.pkg';
+            } else {
+                path = join(tmpdir(), 'tizenbrew-remote-upload.pkg');
+            }
+            writeFileSync(path, buffer);
+            setRemoteStatus({ kind: 'progress', key: 'remote.sent', args: { name } });
+            wsClient.send(wsClient.Event(Events.RemoteInstall, { path, name }));
+            res.json({ ok: true, seq: remoteStatus.seq });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    }
+
+    // Install a package from a direct link (.wgt/.tpk URL).
+    app.post(REMOTE_PATH + '/api/install-url', express.json({ limit: '8kb' }), (req, res) => {
+        if (!checkPin(req, res) || !requireUI(res)) return;
+        const url = String((req.body && req.body.url) || '').trim();
+        if (!/^https?:\/\/[^\s]+$/i.test(url)) return res.status(400).json({ code: 'badUrl', error: 'Enter an http(s) link.' });
+        const name = decodeURIComponent(url.split('?')[0].split('/').pop() || 'package').replace(/[^\w.\- ()]/g, '_').slice(0, 100);
+        setRemoteStatus({ kind: 'progress', key: 'installStatus.fetching' });
+        fetchWithCertFallback(url, { size: MAX_UPLOAD_BYTES })
+            .then(r => {
+                if (!r.ok) throw new Error(`HTTP ${r.status} ${r.statusText}`);
+                return r.buffer();
+            })
+            .then(buffer => storeUploadAndInstall(buffer, name, res))
+            .catch(err => {
+                setRemoteStatus({ kind: 'error', key: 'remote.downloadFailed', args: { line: err.message } });
+                res.status(502).json({ code: 'downloadFailed', error: err.message });
+            });
+    });
+
+    // sdb shell commands go one at a time; the TV allows only the
+    // whitelisted "0 <command>" form (vd_appinstall, vd_appuninstall, applist...).
+    let shellChain = Promise.resolve();
+    function runShell(command) {
+        const run = () => {
+            if (isTV && !isTizen3 && canConnectToDevice === false) return Promise.reject(new Error('errors.debuggingNotEnabled'));
+            if (!isTV && (!adbClient || !isConnected)) return Promise.reject(new Error('remote.notConnectedToTV'));
+            const getClient = isTV ? createAdbConnection() : Promise.resolve(adbClient);
+            return getClient.then(client => new Promise((resolve) => {
+                let data = '';
+                let finished = false;
+                const finish = () => {
+                    if (finished) return;
+                    finished = true;
+                    clearTimeout(timer);
+                    if (isTV) setTimeout(() => { try { client._stream.end(); client._stream.destroy(); } catch (_) {} }, 500);
+                    resolve(data);
+                };
+                const timer = setTimeout(finish, 60000);
+                const stream = client.createStream('shell:' + command);
+                stream.on('data', chunk => { data += chunk; });
+                stream.on('error', err => { data += `\nERROR: ${err}`; finish(); });
+                stream.on('end', finish);
+                stream.on('close', finish);
+            }));
+        };
+        const next = shellChain.then(run, run);
+        shellChain = next.catch(() => {});
+        return next;
+    }
+
+    const SELF_PACKAGE = 'xvvl3S1bTI';
+    app.post(REMOTE_PATH + '/api/uninstall', express.json({ limit: '4kb' }), (req, res) => {
+        if (!checkPin(req, res)) return;
+        const id = String((req.body && req.body.id) || '').trim();
+        if (!/^[\w.-]{3,200}$/.test(id)) return res.status(400).json({ code: 'badId', error: 'Invalid app ID.' });
+        if (id === SELF_PACKAGE || id.indexOf(SELF_PACKAGE + '.') === 0) return res.status(400).json({ code: 'selfUninstall', error: 'The installer cannot uninstall itself.' });
+        let result;
+        if (isTV && isTizen3) {
+            try { result = Promise.resolve(execSync(`wascmd -u ${id}`, { encoding: 'utf8' })); } catch (err) { result = Promise.resolve(String(err.stdout || err.message)); }
+        } else {
+            result = runShell(`0 vd_appuninstall ${id}`);
+        }
+        result
+            .then(output => {
+                const text = String(output || '').trim();
+                const failed = !text || /fail|error|not allowed|not removable|invalid|no such/i.test(text);
+                logActivity({ kind: failed ? 'error' : 'done', key: failed ? 'remote.uninstallFailed' : 'remote.uninstalled', args: { value: id, line: text.split('\n').filter(Boolean).slice(-1)[0] || '' } });
+                res.json({ ok: !failed, output: text });
+            })
+            .catch(err => {
+                logActivity({ kind: 'error', key: 'remote.uninstallFailed', args: { value: id, line: err.message } });
+                res.status(502).json({ code: err.message, error: err.message });
+            });
+    });
+
+    // Raw "0 applist" output; the page uses it when the TV app cannot list
+    // apps itself (desktop build).
+    app.get(REMOTE_PATH + '/api/applist', (req, res) => {
+        if (!checkPin(req, res)) return;
+        runShell('0 applist')
+            .then(output => res.json({ ok: true, output: String(output || '') }))
+            .catch(err => res.status(502).json({ code: err.message, error: err.message }));
+    });
+
+    app.post(REMOTE_PATH + '/api/certificate/delete', (req, res) => {
+        if (!checkPin(req, res)) return;
+        let result = deleteConfig();
+        if (!result.success) {
+            const fixResult = tryFixConfigPermissions();
+            if (fixResult.success) result = deleteConfig();
+        }
+        logActivity({ kind: result.success ? 'done' : 'error', key: 'remote.certificateDeleted' });
+        res.json({ ok: !!result.success });
     });
 
     function lanAddresses() {

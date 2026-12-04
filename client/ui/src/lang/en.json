@@ -116,9 +116,9 @@
     },
     "remoteAccess": {
         "button": "Browser access",
-        "desc": "Install files and manage repos from a PC or phone browser",
+        "desc": "Install, update, manage repos and TV apps from a PC or phone",
         "title": "Browser access",
-        "explain": "Open this address in a browser on a PC or phone in the same network. There you can install a .wgt or .tpk file, add and remove saved repos and repo lists, and add a GitHub token.",
+        "explain": "Open this address in a browser on a PC or phone in the same network. There you can install a .wgt or .tpk file or a link, install and update saved repos, manage repo lists, see and uninstall apps on this TV, back up your settings and add a GitHub token.",
         "scanHint": "Scan with a phone (PIN included)",
         "addressLabel": "Address",
         "pinLabel": "PIN",

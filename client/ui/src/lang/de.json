@@ -116,9 +116,9 @@
     },
     "remoteAccess": {
         "button": "Browser-Zugriff",
-        "desc": "Dateien installieren und Repos verwalten vom PC- oder Handy-Browser",
+        "desc": "Installieren, aktualisieren, Repos und TV-Apps vom PC oder Handy verwalten",
         "title": "Browser-Zugriff",
-        "explain": "Diese Adresse in einem Browser auf einem PC oder Handy im selben Netzwerk öffnen. Dort kannst du eine .wgt- oder .tpk-Datei installieren, gespeicherte Repos und Repo-Listen hinzufügen und entfernen und einen GitHub-Token hinterlegen.",
+        "explain": "Diese Adresse in einem Browser auf einem PC oder Handy im selben Netzwerk öffnen. Dort kannst du .wgt-/.tpk-Dateien oder Links installieren, gespeicherte Repos installieren und aktualisieren, Repo-Listen verwalten, Apps auf diesem TV ansehen und deinstallieren, Einstellungen sichern und einen GitHub-Token hinterlegen.",
         "scanHint": "Mit dem Handy scannen (PIN enthalten)",
         "addressLabel": "Adresse",
         "pinLabel": "PIN",
