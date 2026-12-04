@@ -2,7 +2,7 @@ import i18next from 'i18next';
 import { recordInstalledAppId } from '../utils/versionInfo.js';
 import { getGitHubToken, setGitHubToken, formatResetTime } from '../utils/githubToken.js';
 import { onInstallProgress, onInstallResult, onInstallError, onInstallFatal } from '../utils/installQueue.js';
-import { runRemoteSourcesAction } from '../utils/remoteSources.js';
+import { runRemoteRequest } from '../utils/remoteRequests.js';
 
 const Events = {
     InstallPackage:           1,
@@ -100,7 +100,7 @@ class Client {
             }
             case Events.RemoteSources: {
                 const id = payload && payload.id;
-                runRemoteSourcesAction(payload || {}, this.context.dispatch)
+                runRemoteRequest(payload || {}, this, Events.InstallPackage)
                     .catch(err => ({ error: String((err && err.message) || err) }))
                     .then(reply => this.send({ type: Events.RemoteSources, payload: { id, ...reply } }));
             }

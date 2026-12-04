@@ -47,7 +47,7 @@ someone/else/more-repos.md   # another list: shown nested, removed again if this
 
 | Port | Direction | What | Reachable from the network |
 |---|---|---|---|
-| TCP 8091 | phone/PC → TV | Installer service. From the network only the browser pages answer: `/remote` (install a .wgt/.tpk, manage saved repos and repo lists) and `/github-token`. Every action there needs the 6-digit PIN shown on the TV under **Browser access** (also in its QR code, new on every service start); after 5 wrong PINs in a minute it refuses for a minute. Everything else, including the WebSocket API, only answers the TV itself. | Only `/remote` and `/github-token` |
+| TCP 8091 | phone/PC → TV | Installer service. From the network only the browser pages answer: `/remote` (install a .wgt/.tpk or link, install/update saved repos, repo lists, list and uninstall TV apps, TV info, token, backup) and `/github-token`. Every action there needs the 6-digit PIN shown on the TV under **Browser access** (also in its QR code, new on every service start); after 5 wrong PINs in a minute it refuses for a minute. Everything else, including the WebSocket API, only answers the TV itself. | Only `/remote` and `/github-token` |
 | TCP 4794 | phone/PC → TV | Page for pasting the Samsung certificate JSON while resigning (Tizen 7+). | Yes, while resigning |
 
 Firewall/VLAN rule (e.g. UniFi): allow the phone or PC to reach the TV on TCP 8091 for the browser pages, and on 4794 to resign. Nothing else is needed.

@@ -157,6 +157,15 @@ function reducer(state, action) {
             const { repoList, repoLists, repoMeta } = state.sharedData;
             return persistRepoState(state, removeRepoList(repoList, repoLists, repoMeta, action.payload));
         }
+        case 'RESTORE_SETTINGS': {
+            const { repoList, repoLists, repoMeta, tizenBrewRepo } = action.payload;
+            const restored = persistRepoState(state, { repoList, repoLists, repoMeta });
+            if (tizenBrewRepo && repoList.indexOf(tizenBrewRepo) >= 0) {
+                try { localStorage.setItem('tizenBrewRepo', tizenBrewRepo); } catch (_) {}
+                return { ...restored, sharedData: { ...restored.sharedData, tizenBrewRepo } };
+            }
+            return restored;
+        }
         case 'APPLY_REPO_SYNC': {
             const { repoList, repoLists, repoMeta } = state.sharedData;
             return persistRepoState(state, applySyncResults(repoList, repoLists, repoMeta, action.payload.results, action.payload.now));
