@@ -218,7 +218,7 @@ var T = de ? {
   tooBig:'Die Datei ist größer als 200 MB.', notPackage:'Das ist kein .wgt- oder .tpk-Paket.',
   'remote.sent':'An den TV gesendet, Installation startet...', 'remote.needsCertificate':'Samsung-Zertifikat nötig. Am TV anmelden (QR-Code dort), dann erneut versuchen.',
   'remote.notConnectedToTV':'Der PC ist nicht mit dem TV verbunden. Erst in der Desktop-App verbinden.', 'remote.downloadFailed':'Download fehlgeschlagen: ',
-  'remote.uninstalled':'Deinstalliert: ', 'remote.uninstalling':'Deinstalliere: ', 'remote.sdbTimeout':'Keine Verbindung zum TV-Dienst (sdb) innerhalb von 10 s.', 'remote.uninstallFailed':'Deinstallation fehlgeschlagen: ', 'remote.tokenReceived':'GitHub-Token empfangen',
+  'remote.uninstalled':'Deinstalliert: ', 'remote.uninstalling':'Deinstalliere: ', 'remote.uninstallFinished':'Deinstallation beendet: ', notRemoved:'App ist noch installiert', noOutput:'Keine Antwort vom TV, Ergebnis unklar', 'remote.sdbTimeout':'Keine Verbindung zum TV-Dienst (sdb) innerhalb von 10 s.', 'remote.uninstallFailed':'Deinstallation fehlgeschlagen: ', 'remote.tokenReceived':'GitHub-Token empfangen',
   'remote.certificateDeleted':'Samsung-Zertifikat gelöscht', 'remote.action.addRepo':'Repo hinzugefügt: ', 'remote.action.removeRepo':'Repo entfernt: ',
   'remote.action.addList':'Liste hinzugefügt: ', 'remote.action.removeList':'Liste entfernt: ', 'remote.action.installRepo':'Installation angefordert',
   'remote.action.updateAll':'Alle aktualisieren gestartet', 'remote.action.removeToken':'GitHub-Token entfernt', 'remote.action.restore':'Sicherung wiederhergestellt', 'remote.action.launchApp':'App gestartet: ',
@@ -271,7 +271,7 @@ var T = de ? {
   tooBig:'The file is larger than 200 MB.', notPackage:'That is not a .wgt or .tpk package.',
   'remote.sent':'Sent to the TV, installation is starting...', 'remote.needsCertificate':'Samsung certificate required. Sign in on the TV (QR code there), then try again.',
   'remote.notConnectedToTV':'This PC is not connected to the TV. Connect in the desktop app first.', 'remote.downloadFailed':'Download failed: ',
-  'remote.uninstalled':'Uninstalled: ', 'remote.uninstalling':'Uninstalling: ', 'remote.sdbTimeout':'No connection to the TV service (sdb) within 10 s.', 'remote.uninstallFailed':'Uninstall failed: ', 'remote.tokenReceived':'GitHub token received',
+  'remote.uninstalled':'Uninstalled: ', 'remote.uninstalling':'Uninstalling: ', 'remote.uninstallFinished':'Uninstall finished: ', notRemoved:'App is still installed', noOutput:'No output from the TV, result unknown', 'remote.sdbTimeout':'No connection to the TV service (sdb) within 10 s.', 'remote.uninstallFailed':'Uninstall failed: ', 'remote.tokenReceived':'GitHub token received',
   'remote.certificateDeleted':'Samsung certificate deleted', 'remote.action.addRepo':'Repo added: ', 'remote.action.removeRepo':'Repo removed: ',
   'remote.action.addList':'List added: ', 'remote.action.removeList':'List removed: ', 'remote.action.installRepo':'Install requested',
   'remote.action.updateAll':'Update all started', 'remote.action.removeToken':'GitHub token removed', 'remote.action.restore':'Backup restored', 'remote.action.launchApp':'App launched: ',
@@ -790,9 +790,15 @@ el('appsUninstall').onclick = function () {
     var stop = busy(el('appsStatus'), T.uninstalling + a.appId + ' (' + i + '/' + list.length + ')');
     // The service gives up on a stuck shell after 60 s; the browser waits a bit longer.
     postJson('/remote/api/uninstall', { id: uninstallId(a) }, function (status, res) {
-      stop();
-      var ok = status === 200 && res.ok;
-      var lastLine = res.output ? res.output.split('\n').filter(Boolean).slice(-1)[0] : '';
+      // The shell output differs per firmware and can be empty, so
+      // ask the TV app whether the app is really gone; fall back to the guess.
+      ui('appExists', a.appId, function (err, info) {
+        stop();
+        var ok = err ? status === 200 && res.ok : !info.exists;
+        settle(ok, ok ? '' : status === 200 ? res.line || (err ? T.noOutput : T.notRemoved) : errText(res, status));
+      });
+    }, 75000);
+    function settle(ok, errMsg) {
       if (ok) {
         okN++;
         delete appResults[a.appId];
@@ -800,11 +806,11 @@ el('appsUninstall').onclick = function () {
         apps = apps.filter(function (x) { return x !== a && x.appId !== a.appId; });
       } else {
         failN++;
-        appResults[a.appId] = { ok: false, text: (lastLine || errText(res, status)).slice(0, 120) };
+        appResults[a.appId] = { ok: false, text: errMsg.slice(0, 120) };
       }
       renderApps();
       next();
-    }, 75000);
+    }
   })();
 };
 
