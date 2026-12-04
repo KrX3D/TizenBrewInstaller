@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowPathIcon, BookmarkIcon, KeyIcon } from '@heroicons/react/16/solid';
+import { ArrowDownIcon, ArrowPathIcon, BookmarkIcon, KeyIcon, ComputerDesktopIcon } from '@heroicons/react/16/solid';
 import { useContext, useRef, useState, useEffect } from 'preact/hooks';
 import { GlobalStateContext } from '../components/ClientContext.jsx';
 import Item from '../components/Item.jsx';
@@ -226,6 +226,16 @@ export default function Home() {
                     <p className={`mt-1 text-xs break-all ${githubToken ? 'text-emerald-400' : 'text-slate-500'}`}>
                         {githubToken ? t('githubToken.saved', { token: maskToken(githubToken) }) : t('githubToken.none')}
                     </p>
+                </Item>
+
+                <Item focusKey="home-card-remote" upFocusKey="sn:focusable-item-1" onClick={() => loc.route('/ui/dist/index.html/remote-access')}>
+                    <h3 className='text-slate-300 text-base/7 font-semibold'>
+                        <span className='flex items-center gap-2'>
+                            <ComputerDesktopIcon className='h-8 w-8 text-slate-300' />
+                            {t('remoteAccess.button')}
+                        </span>
+                    </h3>
+                    <p className="mt-2 text-sm text-slate-400">{t('remoteAccess.desc')}</p>
                 </Item>
             </div>
         </div>

@@ -113,5 +113,17 @@
         "savedMsg": "Token gespeichert.",
         "removedMsg": "Token entfernt.",
         "receivedToast": "GitHub-Token vom Handy empfangen und gespeichert."
+    },
+    "remoteAccess": {
+        "button": "Browser-Zugriff",
+        "desc": "Dateien installieren und Repos verwalten vom PC- oder Handy-Browser",
+        "title": "Browser-Zugriff",
+        "explain": "Diese Adresse in einem Browser auf einem PC oder Handy im selben Netzwerk öffnen. Dort kannst du eine .wgt- oder .tpk-Datei installieren, gespeicherte Repos und Repo-Listen hinzufügen und entfernen und einen GitHub-Token hinterlegen.",
+        "scanHint": "Mit dem Handy scannen (PIN enthalten)",
+        "addressLabel": "Adresse",
+        "pinLabel": "PIN",
+        "pinHint": "Die PIN ändert sich bei jedem Neustart des Installer-Dienstes. Diese App geöffnet lassen, solange die Browser-Seite benutzt wird.",
+        "noAddress": "Die Adresse des TVs wurde nicht gefunden.",
+        "installToast": "{{name}} wird vom Browser aus installiert..."
     }
 }

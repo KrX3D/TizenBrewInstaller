@@ -65,7 +65,8 @@ const initialState = {
         qrCodeShow: false,
         connectedToTV: false,
         versionRefreshTick: 0,
-        githubTokenUrls: []
+        githubTokenUrls: [],
+        remoteAccess: { urls: [], pin: '' }
     },
     client: null
 };
@@ -87,6 +88,8 @@ function reducer(state, action) {
             return { ...state, sharedData: { ...state.sharedData, qrCodeShow: action.payload } };
         case 'SET_GITHUB_TOKEN_URLS':
             return { ...state, sharedData: { ...state.sharedData, githubTokenUrls: action.payload } };
+        case 'SET_REMOTE_ACCESS':
+            return { ...state, sharedData: { ...state.sharedData, remoteAccess: action.payload } };
         case 'SET_CONNECTED_TO_TV':
             return { ...state, sharedData: { ...state.sharedData, connectedToTV: action.payload } };
         case 'REFRESH_VERSIONS':

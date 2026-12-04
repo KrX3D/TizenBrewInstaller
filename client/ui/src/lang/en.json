@@ -113,5 +113,17 @@
         "savedMsg": "Token saved.",
         "removedMsg": "Token removed.",
         "receivedToast": "GitHub token received from your phone and saved."
+    },
+    "remoteAccess": {
+        "button": "Browser access",
+        "desc": "Install files and manage repos from a PC or phone browser",
+        "title": "Browser access",
+        "explain": "Open this address in a browser on a PC or phone in the same network. There you can install a .wgt or .tpk file, add and remove saved repos and repo lists, and add a GitHub token.",
+        "scanHint": "Scan with a phone (PIN included)",
+        "addressLabel": "Address",
+        "pinLabel": "PIN",
+        "pinHint": "The PIN changes every time the installer service restarts. Keep this app open while you use the browser page.",
+        "noAddress": "The TV address could not be found.",
+        "installToast": "Installing {{name}} from the browser..."
     }
 }
