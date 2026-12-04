@@ -81,9 +81,7 @@ function listApps() {
                 name: a.name,
                 version: a.version,
                 show: a.show,
-                installDate: tryValue(function() { return a.installDate ? a.installDate.getTime() : null; }),
-                author: p.author || '',
-                totalSize: p.totalSize || null
+                author: p.author || ''
             };
         });
         return { data: { apps: items, source: 'tizen' } };

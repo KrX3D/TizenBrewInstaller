@@ -43,10 +43,13 @@ table{width:100%;border-collapse:collapse}
 td,th{padding:8px;border-bottom:1px solid #1e293b;text-align:left;font-size:13px;vertical-align:middle}
 th{color:#94a3b8;font-weight:600;font-size:12px}
 td.act{text-align:right;white-space:nowrap}
+td.act .pill{white-space:normal;max-width:240px;text-align:left;border-radius:8px}
 .mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
 .drop{border:2px dashed #475569;border-radius:12px;padding:30px;text-align:center;color:#94a3b8;cursor:pointer}
 .drop.over{border-color:#a78bfa;background:#1e1b4b}
 .status{min-height:1.4em;font-weight:600;margin-top:10px}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid #555;border-top-color:#a78bfa;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
 .ok{color:#6ee7b7}.err{color:#fca5a5}.warn{color:#fcd34d}
 .log div{padding:5px 0;border-bottom:1px solid #1e293b;font-size:13px}
 .log .time{color:#64748b;margin-right:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
@@ -215,7 +218,7 @@ var T = de ? {
   tooBig:'Die Datei ist größer als 200 MB.', notPackage:'Das ist kein .wgt- oder .tpk-Paket.',
   'remote.sent':'An den TV gesendet, Installation startet...', 'remote.needsCertificate':'Samsung-Zertifikat nötig. Am TV anmelden (QR-Code dort), dann erneut versuchen.',
   'remote.notConnectedToTV':'Der PC ist nicht mit dem TV verbunden. Erst in der Desktop-App verbinden.', 'remote.downloadFailed':'Download fehlgeschlagen: ',
-  'remote.uninstalled':'Deinstalliert: ', 'remote.uninstallFailed':'Deinstallation fehlgeschlagen: ', 'remote.tokenReceived':'GitHub-Token empfangen',
+  'remote.uninstalled':'Deinstalliert: ', 'remote.uninstalling':'Deinstalliere: ', 'remote.sdbTimeout':'Keine Verbindung zum TV-Dienst (sdb) innerhalb von 10 s.', 'remote.uninstallFailed':'Deinstallation fehlgeschlagen: ', 'remote.tokenReceived':'GitHub-Token empfangen',
   'remote.certificateDeleted':'Samsung-Zertifikat gelöscht', 'remote.action.addRepo':'Repo hinzugefügt: ', 'remote.action.removeRepo':'Repo entfernt: ',
   'remote.action.addList':'Liste hinzugefügt: ', 'remote.action.removeList':'Liste entfernt: ', 'remote.action.installRepo':'Installation angefordert',
   'remote.action.updateAll':'Alle aktualisieren gestartet', 'remote.action.removeToken':'GitHub-Token entfernt', 'remote.action.restore':'Sicherung wiederhergestellt', 'remote.action.launchApp':'App gestartet: ',
@@ -235,7 +238,7 @@ var T = de ? {
   appsTitle:'Apps auf dem TV', appsHint:'Alle installierten Apps, auch versteckte Dienste. Eigene Apps starten oder entfernen, vorinstallierte Samsung-Apps entfernen (Debloat).',
   appsWarn:'Vorinstallierte Apps zu entfernen ist auf eigene Gefahr: manche lassen sich nicht entfernen, manche kommen mit einem Firmware-Update zurück, und Sprachassistenten zu entfernen kann die Mikrofon-Taste lahmlegen. Rückgängig nur per Werksreset.',
   reload:'Neu laden', presetBtn:'Debloat-Vorschlag auswählen', exportList:'Liste exportieren', uninstallSel:'Ausgewählte deinstallieren', filter:'Apps filtern...',
-  chipAll:'Alle', chipSystem:'System', chipApps:'Apps', chipHidden:'Versteckt', chipPreset:'Debloat-Vorschlag', chipSelected:'Ausgewählt',
+  chipAll:'Alle', appsLoaded:' Apps geladen in ', removing:'wird entfernt...', chipSystem:'System', chipApps:'Apps', chipHidden:'Versteckt', chipPreset:'Debloat-Vorschlag', chipSelected:'Ausgewählt',
   thName:'Name', thId:'App-ID / Paket', thType:'Typ', thCategory:'Kategorie', thRisk:'Risiko', thVersion:'Version',
   typeSystem:'System', typeApp:'App', typeYours:'TizenBrew', hiddenTag:'versteckt', launch:'Starten',
   riskLow:'gering', riskMed:'mittel', riskHigh:'hoch',
@@ -268,7 +271,7 @@ var T = de ? {
   tooBig:'The file is larger than 200 MB.', notPackage:'That is not a .wgt or .tpk package.',
   'remote.sent':'Sent to the TV, installation is starting...', 'remote.needsCertificate':'Samsung certificate required. Sign in on the TV (QR code there), then try again.',
   'remote.notConnectedToTV':'This PC is not connected to the TV. Connect in the desktop app first.', 'remote.downloadFailed':'Download failed: ',
-  'remote.uninstalled':'Uninstalled: ', 'remote.uninstallFailed':'Uninstall failed: ', 'remote.tokenReceived':'GitHub token received',
+  'remote.uninstalled':'Uninstalled: ', 'remote.uninstalling':'Uninstalling: ', 'remote.sdbTimeout':'No connection to the TV service (sdb) within 10 s.', 'remote.uninstallFailed':'Uninstall failed: ', 'remote.tokenReceived':'GitHub token received',
   'remote.certificateDeleted':'Samsung certificate deleted', 'remote.action.addRepo':'Repo added: ', 'remote.action.removeRepo':'Repo removed: ',
   'remote.action.addList':'List added: ', 'remote.action.removeList':'List removed: ', 'remote.action.installRepo':'Install requested',
   'remote.action.updateAll':'Update all started', 'remote.action.removeToken':'GitHub token removed', 'remote.action.restore':'Backup restored', 'remote.action.launchApp':'App launched: ',
@@ -288,7 +291,7 @@ var T = de ? {
   appsTitle:'Apps on the TV', appsHint:'Every installed app, hidden services included. Launch or remove your own apps, remove preinstalled Samsung apps (debloat).',
   appsWarn:'Removing preinstalled apps is at your own risk: some cannot be removed, some come back with a firmware update, and removing voice assistants can break the mic button. Only a factory reset undoes it.',
   reload:'Reload', presetBtn:'Select debloat suggestion', exportList:'Export list', uninstallSel:'Uninstall selected', filter:'Filter apps...',
-  chipAll:'All', chipSystem:'System', chipApps:'Apps', chipHidden:'Hidden', chipPreset:'Debloat suggestion', chipSelected:'Selected',
+  chipAll:'All', appsLoaded:' apps loaded in ', removing:'removing...', chipSystem:'System', chipApps:'Apps', chipHidden:'Hidden', chipPreset:'Debloat suggestion', chipSelected:'Selected',
   thName:'Name', thId:'App ID / package', thType:'Type', thCategory:'Category', thRisk:'Risk', thVersion:'Version',
   typeSystem:'System', typeApp:'App', typeYours:'TizenBrew', hiddenTag:'hidden', launch:'Launch',
   riskLow:'low', riskMed:'medium', riskHigh:'high',
@@ -344,9 +347,22 @@ function request(method, url, body, done, opts) {
     done(xhr.status, res);
   };
   xhr.onerror = function () { done(0, { error: 'network' }); };
+  if (opts && opts.timeout) { xhr.timeout = opts.timeout; xhr.ontimeout = function () { done(0, { code: 'timeout' }); }; }
   xhr.send(body);
 }
-function postJson(url, obj, done) { request('POST', url, JSON.stringify(obj), done, { headers: { 'Content-Type': 'application/json' } }); }
+function postJson(url, obj, done, timeout) { request('POST', url, JSON.stringify(obj), done, { headers: { 'Content-Type': 'application/json' }, timeout: timeout }); }
+// Status line with a spinner and a running seconds counter; returns stop().
+function busy(node, text) {
+  var start = Date.now();
+  function paint() {
+    node.className = 'status'; node.textContent = '';
+    node.appendChild(make('span', 'spin'));
+    node.appendChild(document.createTextNode(text + ' ' + Math.floor((Date.now() - start) / 1000) + ' s'));
+  }
+  paint();
+  var timer = setInterval(paint, 1000);
+  return function () { clearInterval(timer); return ((Date.now() - start) / 1000).toFixed(1) + ' s'; };
+}
 // Ask the TV app; cb(errorText or null, data)
 function ui(action, value, cb) {
   postJson('/remote/api/ui', { action: action, value: value === undefined ? '' : value }, function (status, res) {
@@ -660,7 +676,7 @@ var RULES = [
 ];
 var OWN_PACKAGES = ['xvvl3S1bvH','xvvl3S1bTI','xvvl3S1bTU','krx3dYtV01'];
 var SYSTEM_ID = /^(com\.samsung|org\.tizen|com\.tizen|org\.volt|samsung\.|com\.samsungtv)/i;
-var apps = [], appSource = '', selected = {}, appChip = 'all', appResults = {};
+var apps = [], appSource = '', selected = {}, appChip = 'all', appResults = {}, appsLoading = false, uninstalling = false;
 function classify(a) {
   var id = a.appId + ' ' + (a.packageId || '');
   a.own = OWN_PACKAGES.indexOf(a.packageId) >= 0 || OWN_PACKAGES.indexOf(String(a.appId).split('.')[0]) >= 0;
@@ -684,13 +700,18 @@ function parseApplist(text) {
   return out;
 }
 function loadApps() {
-  setText(el('appsStatus'), T.loadingApps, '');
+  if (appsLoading || uninstalling) return;
+  appsLoading = true; updateAppButtons();
+  var table = el('appTable'); table.innerHTML = '';
+  var stop = busy(el('appsStatus'), T.loadingApps);
+  function finish() { appsLoading = false; renderApps(); }
   ui('apps', '', function (err, data) {
-    if (!err) { apps = data.apps.map(classify); appSource = 'tizen'; setText(el('appsStatus'), '', ''); renderApps(); return; }
+    if (!err) { apps = data.apps.map(classify); appSource = 'tizen'; setText(el('appsStatus'), apps.length + T.appsLoaded + stop(), 'ok'); finish(); return; }
     request('GET', '/remote/api/applist', null, function (status, res) {
-      if (status === 200 && res.ok) { apps = parseApplist(res.output).map(classify); appSource = 'sdb'; setText(el('appsStatus'), T.appsFromSdb, 'warn'); }
+      var took = stop();
+      if (status === 200 && res.ok) { apps = parseApplist(res.output).map(classify); appSource = 'sdb'; setText(el('appsStatus'), apps.length + T.appsLoaded + took + ' – ' + T.appsFromSdb, 'warn'); }
       else setText(el('appsStatus'), err + ' / ' + errText(res, status), 'err');
-      renderApps();
+      finish();
     });
   });
 }
@@ -721,7 +742,7 @@ function renderApps() {
   list.forEach(function (a) {
     var tr = make('tr');
     var cb = make('input'); cb.type = 'checkbox'; cb.checked = !!selected[a.appId]; cb.disabled = a.packageId === 'xvvl3S1bTI';
-    cb.onchange = function () { if (cb.checked) selected[a.appId] = a; else delete selected[a.appId]; updateUninstallBtn(); };
+    cb.onchange = function () { if (cb.checked) selected[a.appId] = a; else delete selected[a.appId]; renderApps(); };
     var c0 = make('td'); c0.appendChild(cb); tr.appendChild(c0);
     var nameCell = make('td', '', a.name || ''); if (a.show === false) { nameCell.appendChild(document.createTextNode(' ')); nameCell.appendChild(pill(T.hiddenTag, 'p-gray')); } tr.appendChild(nameCell);
     tr.appendChild(make('td', 'mono', a.appId + (a.packageId && a.packageId !== a.appId && appSource === 'tizen' ? '  (' + a.packageId + ')' : '')));
@@ -730,17 +751,19 @@ function renderApps() {
     var risk = make('td'); if (a.risk) risk.appendChild(pill(tx(a.risk === 'low' ? 'riskLow' : a.risk === 'med' ? 'riskMed' : 'riskHigh'), a.risk === 'low' ? 'p-ok' : a.risk === 'med' ? 'p-warn' : 'p-bad')); tr.appendChild(risk);
     tr.appendChild(make('td', 'muted', a.version || ''));
     var act = make('td', 'act');
-    if (appResults[a.appId]) act.appendChild(pill(appResults[a.appId].text, appResults[a.appId].ok ? 'p-ok' : 'p-bad'));
+    if (appResults[a.appId] === 'busy') { act.appendChild(make('span', 'spin')); act.appendChild(document.createTextNode(T.removing)); }
+    else if (appResults[a.appId]) act.appendChild(pill(appResults[a.appId].text, appResults[a.appId].ok ? 'p-ok' : 'p-bad'));
     else if (a.show !== false && appSource === 'tizen') act.appendChild(btn(T.launch, 'sec', function () { ui('launchApp', a.appId, function (err) { if (err) setText(el('appsStatus'), err, 'err'); }); }));
     tr.appendChild(act);
     table.appendChild(tr);
   });
   if (!list.length) table.appendChild(make('tr')).appendChild(make('td', 'muted', T.empty));
-  updateUninstallBtn();
+  updateAppButtons();
 }
-function updateUninstallBtn() {
-  var n = Object.keys(selected).length, b = el('appsUninstall');
-  b.textContent = T.uninstallSel + ' (' + n + ')'; b.disabled = !n;
+function updateAppButtons() {
+  var n = Object.keys(selected).length, b = el('appsUninstall'), locked = appsLoading || uninstalling;
+  b.textContent = T.uninstallSel + ' (' + n + ')'; b.disabled = !n || locked;
+  el('appsReload').disabled = locked; el('appsPreset').disabled = locked || !apps.length;
 }
 el('appFilter').oninput = renderApps;
 el('appsReload').onclick = function () { appResults = {}; loadApps(); };
@@ -752,19 +775,36 @@ el('appsUninstall').onclick = function () {
   var list = Object.keys(selected).map(function (k) { return selected[k]; });
   if (!list.length || !confirm(T.confirmUninstall + list.map(function (a) { return a.appId; }).join('\n'))) return;
   var okN = 0, failN = 0, i = 0;
-  el('appsUninstall').disabled = true;
+  uninstalling = true;
   (function next() {
-    if (i >= list.length) { setText(el('appsStatus'), T.done + okN + T.okCount + failN + T.failCount, failN ? 'warn' : 'ok'); selected = {}; renderApps(); return; }
+    if (i >= list.length) {
+      uninstalling = false;
+      setText(el('appsStatus'), T.done + okN + T.okCount + failN + T.failCount, failN ? 'warn' : 'ok');
+      if (appChip === 'selected' && !Object.keys(selected).length) appChip = 'all';
+      renderApps();
+      return;
+    }
     var a = list[i++];
-    setText(el('appsStatus'), T.uninstalling + a.appId + ' (' + i + '/' + list.length + ')', '');
+    appResults[a.appId] = 'busy';
+    renderApps();
+    var stop = busy(el('appsStatus'), T.uninstalling + a.appId + ' (' + i + '/' + list.length + ')');
+    // The service gives up on a stuck shell after 60 s; the browser waits a bit longer.
     postJson('/remote/api/uninstall', { id: uninstallId(a) }, function (status, res) {
+      stop();
       var ok = status === 200 && res.ok;
-      if (ok) okN++; else failN++;
       var lastLine = res.output ? res.output.split('\n').filter(Boolean).slice(-1)[0] : '';
-      appResults[a.appId] = { ok: ok, text: ok ? '✓' : (lastLine || errText(res, status)).slice(0, 60) };
+      if (ok) {
+        okN++;
+        delete appResults[a.appId];
+        delete selected[a.appId];
+        apps = apps.filter(function (x) { return x !== a && x.appId !== a.appId; });
+      } else {
+        failN++;
+        appResults[a.appId] = { ok: false, text: (lastLine || errText(res, status)).slice(0, 120) };
+      }
       renderApps();
       next();
-    });
+    }, 75000);
   })();
 };
 

@@ -300,7 +300,12 @@ module.exports.onStart = function () {
         const run = () => {
             if (isTV && !isTizen3 && canConnectToDevice === false) return Promise.reject(new Error('errors.debuggingNotEnabled'));
             if (!isTV && (!adbClient || !isConnected)) return Promise.reject(new Error('remote.notConnectedToTV'));
-            const getClient = isTV ? createAdbConnection() : Promise.resolve(adbClient);
+            // createAdbConnection() can stay pending forever (no connect, no
+            // error); without a limit that would block every later command.
+            const getClient = isTV ? Promise.race([
+                createAdbConnection(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('remote.sdbTimeout')), 10000))
+            ]) : Promise.resolve(adbClient);
             return getClient.then(client => new Promise((resolve) => {
                 let data = '';
                 let finished = false;
@@ -330,6 +335,7 @@ module.exports.onStart = function () {
         const id = String((req.body && req.body.id) || '').trim();
         if (!/^[\w.-]{3,200}$/.test(id)) return res.status(400).json({ code: 'badId', error: 'Invalid app ID.' });
         if (id === SELF_PACKAGE || id.indexOf(SELF_PACKAGE + '.') === 0) return res.status(400).json({ code: 'selfUninstall', error: 'The installer cannot uninstall itself.' });
+        logActivity({ kind: 'info', key: 'remote.uninstalling', args: { value: id } });
         let result;
         if (isTV && isTizen3) {
             try { result = Promise.resolve(execSync(`wascmd -u ${id}`, { encoding: 'utf8' })); } catch (err) { result = Promise.resolve(String(err.stdout || err.message)); }
