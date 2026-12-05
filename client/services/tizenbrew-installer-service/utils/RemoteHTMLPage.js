@@ -51,6 +51,9 @@ td.act .pill{white-space:normal;max-width:240px;text-align:left;border-radius:8p
 .spin{display:inline-block;width:12px;height:12px;border:2px solid #555;border-top-color:#a78bfa;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:8px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .ok{color:#6ee7b7}.err{color:#fca5a5}.warn{color:#fcd34d}
+pre.console{background:#0b1220;border:1px solid #334155;border-radius:8px;padding:10px;margin:10px 0 0;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#e2e8f0}
+pre.console .cmd{color:#a78bfa}
+pre.console .err{color:#f87171}
 .log div{padding:5px 0;border-bottom:1px solid #1e293b;font-size:13px}
 .log .time{color:#64748b;margin-right:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
 .hidden{display:none!important}
@@ -85,6 +88,7 @@ progress{width:100%;height:8px}
       <a data-view="tv" data-t="navTv"></a>
       <a data-view="token"><span data-t="navToken"></span><span id="navToken" class="pill p-gray"></span></a>
       <a data-view="backup" data-t="navBackup"></a>
+      <a data-view="console"><span data-t="navConsole"></span><span class="pill p-warn">beta</span></a>
       <a data-view="log" data-t="navLog"></a>
     </div>
   </div>
@@ -194,6 +198,16 @@ progress{width:100%;height:8px}
       </div>
     </section>
 
+    <section id="v-console">
+      <h1 data-t="navConsole"></h1>
+      <div class="card">
+        <p class="muted" data-t="consoleHint"></p>
+        <div class="row mt"><input id="consoleInput" class="t mono" type="text" placeholder="0 applist" autocomplete="off" spellcheck="false"><button id="consoleRun" class="btn" data-t="consoleRun"></button><button id="consoleClear" class="btn sec" data-t="consoleClear"></button></div>
+        <div class="row chips mt" id="consoleQuick"></div>
+        <pre id="consoleOut" class="console"></pre>
+      </div>
+    </section>
+
     <section id="v-log">
       <h1 data-t="navLog"></h1>
       <div class="card"><div id="fullLog" class="log"></div></div>
@@ -206,7 +220,7 @@ var de = /^de/i.test(navigator.language || '');
 var T = de ? {
   pinTitle:'PIN eingeben', pinHint:'Die 6-stellige PIN steht auf dem TV unter "Browser-Zugriff".', pinSave:'Weiter',
   pin:'Falsche PIN. Bitte die PIN vom TV prüfen.', pinLocked:'Zu viele falsche PINs. Bitte eine Minute warten.',
-  navOverview:'Übersicht', navInstall:'Installieren', navRepos:'Repos', navLists:'Repo-Listen', navApps:'TV-Apps', navTv:'TV & Dienst', navToken:'GitHub-Token', navBackup:'Sicherung', navLog:'Protokoll',
+  navOverview:'Übersicht', navInstall:'Installieren', navRepos:'Repos', navLists:'Repo-Listen', navApps:'TV-Apps', navTv:'TV & Dienst', navToken:'GitHub-Token', navBackup:'Sicherung', navLog:'Protokoll', navConsole:'Konsole', consoleRun:'Ausführen', consoleClear:'Leeren', consoleHint:'Schickt einen Befehl an den sdb-Dienst des TVs und zeigt die Antwort. Der TV erlaubt meist nur Befehle der Form "0 <befehl>", z. B. 0 applist. Pfeil hoch/runter blättert durch frühere Befehle.', 'remote.shell':'Konsole: ', badCommand:'Ungültiger Befehl (eine Zeile, max. 1000 Zeichen).', noOutputShort:'(keine Ausgabe)',
   tvOpen:'Installer auf dem TV geöffnet', tvClosed:'Installer auf dem TV nicht geöffnet', tvOffline:'TV nicht erreichbar',
   statInstaller:'Installer auf dem TV', statUpdates:'Updates verfügbar', statToken:'GitHub-Token', statRate:'GitHub-Limit',
   open:'Geöffnet', closed:'Nicht geöffnet', saved:'Gespeichert', none:'Keiner', resetAt:'zurückgesetzt um ',
@@ -259,7 +273,7 @@ var T = de ? {
 } : {
   pinTitle:'Enter PIN', pinHint:'The 6-digit PIN is shown on the TV under "Browser access".', pinSave:'Continue',
   pin:'Wrong PIN. Check the PIN shown on the TV.', pinLocked:'Too many wrong PINs. Wait a minute.',
-  navOverview:'Overview', navInstall:'Install', navRepos:'Repos', navLists:'Repo lists', navApps:'TV apps', navTv:'TV & service', navToken:'GitHub token', navBackup:'Backup', navLog:'Log',
+  navOverview:'Overview', navInstall:'Install', navRepos:'Repos', navLists:'Repo lists', navApps:'TV apps', navTv:'TV & service', navToken:'GitHub token', navBackup:'Backup', navLog:'Log', navConsole:'Console', consoleRun:'Run', consoleClear:'Clear', consoleHint:'Sends one command to the TV\'s sdb service and shows the answer. The TV usually only allows commands of the form "0 <command>", e.g. 0 applist. Arrow up/down goes through earlier commands.', 'remote.shell':'Console: ', badCommand:'Invalid command (one line, max. 1000 characters).', noOutputShort:'(no output)',
   tvOpen:'Installer open on the TV', tvClosed:'Installer not open on the TV', tvOffline:'Cannot reach the TV',
   statInstaller:'Installer on TV', statUpdates:'Updates available', statToken:'GitHub token', statRate:'GitHub limit',
   open:'Open', closed:'Not open', saved:'Saved', none:'None', resetAt:'resets at ',
@@ -389,7 +403,7 @@ el('pinSave').onclick = function () { pin = el('pinInput').value.trim(); poll(tr
 el('pinInput').onkeydown = function (e) { if (e.keyCode === 13) el('pinSave').onclick(); };
 
 // ---------- navigation ----------
-var views = ['overview','install','repos','lists','apps','tv','token','backup','log'];
+var views = ['overview','install','repos','lists','apps','tv','token','backup','console','log'];
 var loaders = {};
 function route() {
   var v = (location.hash || '#overview').slice(1);
@@ -688,6 +702,8 @@ function classify(a) {
   return a;
 }
 function uninstallId(a) { return a.packageId || a.appId; }
+// The installer (and its service) cannot remove itself.
+function isLocked(a) { return a.packageId === 'xvvl3S1bTI' || String(a.appId).indexOf('xvvl3S1bTI.') === 0; }
 function parseApplist(text) {
   var out = [], seen = {};
   String(text).split('\n').forEach(function (line) {
@@ -721,6 +737,7 @@ function chipList() {
   return [['all', T.chipAll], ['system', T.chipSystem], ['apps', T.chipApps], ['hidden', T.chipHidden], ['preset', T.chipPreset], ['selected', T.chipSelected]].map(function (x) { return [x[0], x[1] + ' ' + c[x[0]]]; });
 }
 function renderApps() {
+  for (var k in selected) if (isLocked(selected[k])) delete selected[k];
   var chips = el('appChips'); chips.innerHTML = '';
   chipList().forEach(function (c) {
     var p = pill(c[1], c[0] === 'system' ? 'p-info' : 'p-gray');
@@ -741,7 +758,7 @@ function renderApps() {
   }).sort(function (a, b) { return (a.system - b.system) || String(a.appId).localeCompare(String(b.appId)); });
   list.forEach(function (a) {
     var tr = make('tr');
-    var cb = make('input'); cb.type = 'checkbox'; cb.checked = !!selected[a.appId]; cb.disabled = a.packageId === 'xvvl3S1bTI';
+    var cb = make('input'); cb.type = 'checkbox'; cb.checked = !!selected[a.appId]; cb.disabled = isLocked(a);
     cb.onchange = function () { if (cb.checked) selected[a.appId] = a; else delete selected[a.appId]; renderApps(); };
     var c0 = make('td'); c0.appendChild(cb); tr.appendChild(c0);
     var nameCell = make('td', '', a.name || ''); if (a.show === false) { nameCell.appendChild(document.createTextNode(' ')); nameCell.appendChild(pill(T.hiddenTag, 'p-gray')); } tr.appendChild(nameCell);
@@ -767,7 +784,7 @@ function updateAppButtons() {
 }
 el('appFilter').oninput = renderApps;
 el('appsReload').onclick = function () { appResults = {}; loadApps(); };
-el('appsPreset').onclick = function () { apps.forEach(function (a) { if (a.preset) selected[a.appId] = a; }); appChip = 'selected'; renderApps(); };
+el('appsPreset').onclick = function () { apps.forEach(function (a) { if (a.preset && !isLocked(a)) selected[a.appId] = a; }); appChip = 'selected'; renderApps(); };
 el('appsExport').onclick = function () {
   download('tv-apps.txt', apps.map(function (a) { return [a.appId, a.packageId, a.name, a.version, a.system ? 'system' : 'app', a.show === false ? 'hidden' : ''].join('\t'); }).join('\n'), 'text/plain');
 };
@@ -789,15 +806,22 @@ el('appsUninstall').onclick = function () {
     renderApps();
     var stop = busy(el('appsStatus'), T.uninstalling + a.appId + ' (' + i + '/' + list.length + ')');
     // The service gives up on a stuck shell after 60 s; the browser waits a bit longer.
-    postJson('/remote/api/uninstall', { id: uninstallId(a) }, function (status, res) {
-      // The shell output differs per firmware and can be empty, so
-      // ask the TV app whether the app is really gone; fall back to the guess.
-      ui('appExists', a.appId, function (err, info) {
-        stop();
-        var ok = err ? status === 200 && res.ok : !info.exists;
-        settle(ok, ok ? '' : status === 200 ? res.line || (err ? T.noOutput : T.notRemoved) : errText(res, status));
-      });
-    }, 75000);
+    // Try the package ID first; if the app is still there, try the app ID
+    // (vd_appuninstall wants one or the other depending on the firmware).
+    var ids = [uninstallId(a)];
+    if (a.appId && ids.indexOf(a.appId) < 0) ids.push(a.appId);
+    (function attempt(n) {
+      postJson('/remote/api/uninstall', { id: ids[n] }, function (status, res) {
+        // The shell output differs per firmware and can be empty, so
+        // ask the TV app whether the app is really gone; fall back to the guess.
+        ui('appExists', a.appId, function (err, info) {
+          var ok = err ? status === 200 && res.ok : !info.exists;
+          if (!ok && n + 1 < ids.length && status !== 0) return attempt(n + 1);
+          stop();
+          settle(ok, ok ? '' : status === 200 ? res.line || (err ? T.noOutput : T.notRemoved) : errText(res, status));
+        });
+      }, 75000);
+    })(0);
     function settle(ok, errMsg) {
       if (ok) {
         okN++;
@@ -898,6 +922,35 @@ el('bkImport').onclick = function () {
   };
   reader.readAsText(f);
 };
+
+// ---------- console ----------
+var consoleHistory = [], consolePos = 0, consoleBusy = false;
+function consoleLine(text, cls) { var out = el('consoleOut'); out.appendChild(make('span', cls || '', text + '\n')); out.scrollTop = out.scrollHeight; }
+function runConsole(command) {
+  command = String(command || '').trim();
+  if (!command || consoleBusy) return;
+  if (consoleHistory[consoleHistory.length - 1] !== command) consoleHistory.push(command);
+  consolePos = consoleHistory.length;
+  el('consoleInput').value = '';
+  consoleBusy = true; el('consoleRun').disabled = true;
+  consoleLine('$ ' + command, 'cmd');
+  postJson('/remote/api/shell', { command: command }, function (status, res) {
+    consoleBusy = false; el('consoleRun').disabled = false;
+    if (status === 200 && res.ok) consoleLine((res.output.replace(/\s+$/, '') || T.noOutputShort) + '\n(' + res.ms + ' ms)');
+    else consoleLine(errText(res, status), 'err');
+    el('consoleInput').focus();
+  }, 75000);
+}
+el('consoleRun').onclick = function () { runConsole(el('consoleInput').value); };
+el('consoleClear').onclick = function () { el('consoleOut').innerHTML = ''; };
+el('consoleInput').onkeydown = function (e) {
+  if (e.key === 'Enter') runConsole(this.value);
+  else if (e.key === 'ArrowUp' && consolePos > 0) { this.value = consoleHistory[--consolePos]; e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { consolePos = Math.min(consolePos + 1, consoleHistory.length); this.value = consoleHistory[consolePos] || ''; e.preventDefault(); }
+};
+['0 applist', '0 getduid'].forEach(function (c) {
+  var p = pill(c, 'p-gray'); p.onclick = function () { el('consoleInput').value = c; el('consoleInput').focus(); }; el('consoleQuick').appendChild(p);
+});
 
 // ---------- view loaders ----------
 loaders.overview = function () { loadSources(); loadOverview(); if (!versionsLoaded) loadVersions(false); };

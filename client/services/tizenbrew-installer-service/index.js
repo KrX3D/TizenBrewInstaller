@@ -375,6 +375,19 @@ module.exports.onStart = function () {
             .catch(err => res.status(502).json({ code: err.message, error: err.message }));
     });
 
+    // Console: one sdb shell command, output back as text. The TV's sdbd
+    // decides what it allows (usually only the "0 <command>" set).
+    app.post(REMOTE_PATH + '/api/shell', express.json({ limit: '4kb' }), (req, res) => {
+        if (!checkPin(req, res)) return;
+        const command = String((req.body && req.body.command) || '').trim();
+        if (!command || command.length > 1000 || /[\r\n\0]/.test(command)) return res.status(400).json({ code: 'badCommand', error: 'Invalid command.' });
+        logActivity({ kind: 'info', key: 'remote.shell', args: { value: command } });
+        const started = Date.now();
+        runShell(command, /vd_app/.test(command) ? 'spend time' : undefined)
+            .then(output => res.json({ ok: true, output: String(output || '').replace(/\0/g, '').slice(0, 512 * 1024), ms: Date.now() - started }))
+            .catch(err => res.status(502).json({ code: err.message, error: err.message }));
+    });
+
     app.post(REMOTE_PATH + '/api/certificate/delete', (req, res) => {
         if (!checkPin(req, res)) return;
         let result = deleteConfig();
@@ -533,29 +546,34 @@ module.exports.onStart = function () {
                             });
                         }
 
-                        if (isTizen3 && isTV) {
-                            const result = installPackage(`/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`, pkg.packageId);
-                            setValue('db/sdk/develop/ip', 'string', '127.0.0.1');
-                            setValue('db/sdk/develop/mode', 'int32', '1');
-                            wsConn.send(wsConn.Event(Events.InstallationStatus, 'installStatus.installed'));
-                            wsConn.send(wsConn.Event(Events.InstallPackage, { response: 0, result, packageInfo: { appId: pkg.appId } }));
-                        } else if (isTV) {
-                            createAdbConnection()
-                                .then(adbClient => {
-                                    installPackage(`/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`, pkg.packageId, adbClient)
-                                        .then(result => {
-                                            wsConn.send(wsConn.Event(Events.InstallationStatus, 'installStatus.installed'));
-                                            wsConn.send(wsConn.Event(Events.InstallPackage, { response: 0, result, packageInfo: { appId: pkg.appId } }));
-                                            setTimeout(() => {
-                                                adbClient._stream.end();
-                                                adbClient._stream.destroy();
-                                            }, 5000);
-                                        });
-                                })
-                                .catch(err => {
-                                    wsConn.send(wsConn.Event(Events.Error, err.message.includes('.') ? err.message : `Error creating ADB connection: ${err.message}`));
-                                });
-                        }
+                        // Installing ourselves closes the app; let the UI schedule its relaunch first.
+                        const selfUpdate = isTV && pkg.packageId === SELF_PACKAGE;
+                        if (selfUpdate) wsConn.send(wsConn.Event(Events.SelfUpdate, { appId: pkg.appId }));
+                        setTimeout(() => {
+                            if (isTizen3 && isTV) {
+                                const result = installPackage(`/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`, pkg.packageId);
+                                setValue('db/sdk/develop/ip', 'string', '127.0.0.1');
+                                setValue('db/sdk/develop/mode', 'int32', '1');
+                                wsConn.send(wsConn.Event(Events.InstallationStatus, 'installStatus.installed'));
+                                wsConn.send(wsConn.Event(Events.InstallPackage, { response: 0, result, packageInfo: { appId: pkg.appId } }));
+                            } else if (isTV) {
+                                createAdbConnection()
+                                    .then(adbClient => {
+                                        installPackage(`/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`, pkg.packageId, adbClient)
+                                            .then(result => {
+                                                wsConn.send(wsConn.Event(Events.InstallationStatus, 'installStatus.installed'));
+                                                wsConn.send(wsConn.Event(Events.InstallPackage, { response: 0, result, packageInfo: { appId: pkg.appId } }));
+                                                setTimeout(() => {
+                                                    adbClient._stream.end();
+                                                    adbClient._stream.destroy();
+                                                }, 5000);
+                                            });
+                                    })
+                                    .catch(err => {
+                                        wsConn.send(wsConn.Event(Events.Error, err.message.includes('.') ? err.message : `Error creating ADB connection: ${err.message}`));
+                                    });
+                            }
+                        }, selfUpdate ? 1500 : 0);
                     })
                     .catch(err => {
                         wsConn.send(wsConn.Event(Events.Error, `Error parsing package: ${err.message}`));

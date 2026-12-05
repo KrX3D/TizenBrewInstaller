@@ -256,7 +256,14 @@ export function runRemoteRequest(request, client, installEvent) {
                 return Promise.resolve({ data: { exists: true } });
             } catch (err) {
                 if (err && err.name === 'NotFoundError') return Promise.resolve({ data: { exists: false } });
-                return Promise.resolve({ error: 'appsFailed: ' + (err.message || err.name) });
+                // Some firmwares throw a generic "get app info failed" for a
+                // missing app: compare with the error for an ID that cannot exist.
+                try {
+                    tizen.application.getAppInfo('zz' + Date.now() + '.missing');
+                } catch (probe) {
+                    if (probe && err && probe.name === err.name && probe.message === err.message) return Promise.resolve({ data: { exists: false } });
+                }
+                return Promise.resolve({ error: 'appsFailed: ' + ((err && (err.message || err.name)) || err) });
             }
         case 'tvInfo':
             return tvInfo();

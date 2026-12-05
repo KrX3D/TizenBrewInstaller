@@ -24,6 +24,7 @@ const Events = {
     GitHubToken:              9,
     RemoteInstall:            10,
     RemoteSources:            11,
+    SelfUpdate:               12,
 };
 
 module.exports = { Connection, Events };
