@@ -2,6 +2,7 @@ import { render } from 'preact'
 import './index.css'
 import App from './app.jsx'
 import { GlobalStateProvider } from './components/ClientContext.jsx'
+import { clearRelaunch } from './utils/selfRelaunch.js'
 import { init, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 
 init({ });
@@ -38,4 +39,5 @@ window.addEventListener('keydown', (e) => {
     }
 }, true);
 
+clearRelaunch();
 render(<GlobalStateProvider><App /></GlobalStateProvider>, document.getElementById('app'));

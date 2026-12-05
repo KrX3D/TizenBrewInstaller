@@ -3,6 +3,7 @@ import { recordInstalledAppId } from '../utils/versionInfo.js';
 import { getGitHubToken, setGitHubToken, formatResetTime } from '../utils/githubToken.js';
 import { onInstallProgress, onInstallResult, onInstallError, onInstallFatal } from '../utils/installQueue.js';
 import { runRemoteRequest } from '../utils/remoteRequests.js';
+import { scheduleRelaunch } from '../utils/selfRelaunch.js';
 
 const Events = {
     InstallPackage:           1,
@@ -16,6 +17,7 @@ const Events = {
     GitHubToken:              9,
     RemoteInstall:            10,
     RemoteSources:            11,
+    SelfUpdate:               12,
 };
 
 // The service sends either a plain string (often an i18n key) or
@@ -92,6 +94,11 @@ class Client {
                 break;
             }
             // A .wgt/.tpk uploaded from the browser page: install it like a USB file.
+            case Events.SelfUpdate: {
+                // The installer is about to replace itself and will be closed.
+                scheduleRelaunch();
+                break;
+            }
             case Events.RemoteInstall: {
                 if (!payload || !payload.path) break;
                 if (toast) toast.info(i18next.t('remoteAccess.installToast', { name: payload.name || '' }), 5000);
