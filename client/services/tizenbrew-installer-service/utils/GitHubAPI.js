@@ -1,4 +1,5 @@
 const fetch = require('node-fetch');
+const { fetchWithCertFallback } = require('./tls.js');
 
 // Turns a failed GitHub API response into an Error carrying an i18n key the UI
 // can show, so a rate limit or a bad token says so instead of "Forbidden".
@@ -25,7 +26,11 @@ function fetchRelease(repo, tag, token) {
         : `https://api.github.com/repos/${repo}/releases/latest`;
     const headers = { 'User-Agent': 'TizenBrewInstaller' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    return fetch(url, { headers })
+    // The token is only ever sent with certificate checks on. Without a
+    // token nothing secret goes out, so a certificate error may fall back
+    // like the downloads do.
+    const request = token ? fetch(url, { headers }) : fetchWithCertFallback(fetch, url, { headers });
+    return request
         .then(response => {
             if (!response.ok) {
                 throw gitHubError(response, !!token);
