@@ -31,7 +31,13 @@ module.exports.onStart = function () {
     const { execSync } = require('child_process');
     const AccessInfoHTMLPage = require('./utils/HTMLPage.js');
     const GitHubTokenHTMLPage = require('./utils/GitHubTokenHTMLPage.js');
-    const RemoteHTMLPage = require('./utils/RemoteHTMLPage.js');
+    // The /remote dashboard is plain static files (ES5 JS, so any browser
+    // works). Read once here; ncc copies them next to dist/index.js.
+    const remoteDashboard = {
+        html: readFileSync(join(__dirname, 'remote', 'dashboard.html'), 'utf8'),
+        js: readFileSync(join(__dirname, 'remote', 'dashboard.js'), 'utf8'),
+        css: readFileSync(join(__dirname, 'remote', 'dashboard.css'), 'utf8')
+    };
     const PushFile = require('./utils/FilePusher.js');
 
     let WebSocket;
@@ -184,7 +190,13 @@ module.exports.onStart = function () {
     // Browser main page: install a file from the PC, manage saved repos and
     // repo lists, open the token page.
     app.get(REMOTE_PATH, (_, res) => {
-        res.send(RemoteHTMLPage);
+        res.type('html').send(remoteDashboard.html);
+    });
+    app.get(REMOTE_PATH + '/dashboard.js', (_, res) => {
+        res.type('js').send(remoteDashboard.js);
+    });
+    app.get(REMOTE_PATH + '/dashboard.css', (_, res) => {
+        res.type('css').send(remoteDashboard.css);
     });
     app.get(REMOTE_PATH + '/api/state', (req, res) => {
         if (!checkPin(req, res)) return;
