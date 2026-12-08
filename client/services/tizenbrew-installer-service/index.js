@@ -26,6 +26,7 @@ module.exports.onStart = function () {
     const { setValue } = require('./utils/Buxton2.js');
     const { join, dirname } = require('path');
     const { parsePackage, installPackage } = require('./utils/PackageInstallation.js');
+    const { findInstallFailure, parseUninstallOutput } = require('./utils/shellOutput.js');
     const { Connection, Events } = require('./utils/wsCommunication.js');
     const { homedir, networkInterfaces, tmpdir } = require('os');
     const { execSync } = require('child_process');
@@ -114,7 +115,7 @@ module.exports.onStart = function () {
             if (payload.response === 2) {
                 setRemoteStatus({ kind: 'error', key: 'remote.needsCertificate' });
             } else if (payload.response === 0) {
-                const failed = String(payload.result || '').split('\n').filter(line => line.indexOf('install failed') !== -1)[0];
+                const failed = findInstallFailure(payload.result);
                 setRemoteStatus(failed ? { kind: 'error', key: 'installStatus.installFailed', args: { line: failed } } : { kind: 'done', key: 'installStatus.installed' });
             }
         }
@@ -351,14 +352,9 @@ module.exports.onStart = function () {
         }
         result
             .then(output => {
-                const text = String(output || '').replace(/\0/g, '').trim();
-                const failRe = /fail|error|not allowed|not removable|invalid|no such|not installed|not exist/i;
-                const lines = text.split('\n').map(l => l.trim()).filter(l => l && !/^spend time/i.test(l));
-                // A guess only: the page double-checks with the TV app whether the app is gone.
-                const failed = !text || failRe.test(text);
-                const line = lines.filter(l => failRe.test(l))[0] || lines.slice(-1)[0] || '';
+                const { ok, text, line } = parseUninstallOutput(output, id);
                 logActivity({ kind: 'info', key: 'remote.uninstallFinished', args: { value: id, line: line || '-' } });
-                res.json({ ok: !failed, output: text, line });
+                res.json({ ok, output: text, line });
             })
             .catch(err => {
                 logActivity({ kind: 'error', key: 'remote.uninstallFailed', args: { value: id, line: err.message } });
