@@ -52,6 +52,17 @@ someone/else/more-repos.md   # another list: shown nested, removed again if this
 
 Firewall/VLAN rule (e.g. UniFi): allow the phone or PC to reach the TV on TCP 8091 for the browser pages, and on 4794 to resign. Nothing else is needed.
 
+## TV runtime checks
+
+`.github/workflows/tv-runtime-checks.yaml` runs on every PR and push to `main` and fails when a change would break the TVs:
+
+- `utils/RemoteHTMLPage.js` stays one `String.raw` template: exactly two backticks, no `${`.
+- The inline scripts of `/remote` and `/github-token` parse as ES5 (Chrome 47).
+- The built service bundle (`dist/index.js`) compiles on Node 4.4.3 (Tizen 5.5). This checks syntax only, not runtime APIs such as `Buffer.from`.
+- `client/ui/src/lang/en.json` and `de.json` have the same keys.
+
+Run the source checks locally with `npm install --prefix /tmp/tv-checks acorn@8` and `NODE_PATH=/tmp/tv-checks/node_modules node .github/scripts/check-tv-rules.js`.
+
 ## CI secrets
 
 The release workflow (`.github/workflows/build-release.yaml`) uses these repository secrets (Settings > Secrets and variables > Actions):
