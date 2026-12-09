@@ -1,4 +1,5 @@
 const fetch = require('node-fetch');
+const crypto = require('crypto');
 
 // Turns a failed GitHub API response into an Error carrying an i18n key the UI
 // can show, so a rate limit or a bad token says so instead of "Forbidden".
@@ -34,6 +35,23 @@ function fetchRelease(repo, tag, token) {
         });
 }
 
+// Checks a downloaded release asset against the size and sha256 digest the
+// GitHub API reports for it. Downloads may fall back to relaxed TLS, so this
+// catches broken or swapped files before they get installed. Assets uploaded
+// before GitHub added "digest" (mid 2025) only get the size check.
+function verifyAsset(buffer, asset) {
+    if (typeof asset.size === 'number' && buffer.length !== asset.size) {
+        throw new Error(`Downloaded ${asset.name} has ${buffer.length} bytes, GitHub lists ${asset.size}. The download is broken or was changed.`);
+    }
+    const match = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest || '');
+    if (!match) return;
+    const actual = crypto.createHash('sha256').update(buffer).digest('hex');
+    if (actual !== match[1].toLowerCase()) {
+        throw new Error(`Downloaded ${asset.name} does not match its GitHub sha256 digest (expected ${match[1].toLowerCase()}, got ${actual}). The download is broken or was changed.`);
+    }
+}
+
 module.exports = {
-    fetchRelease
+    fetchRelease,
+    verifyAsset
 };

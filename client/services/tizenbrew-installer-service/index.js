@@ -20,18 +20,25 @@ module.exports.onStart = function () {
         deleteConfig,
         tryFixConfigPermissions
     } = require('./utils/configuration.js');
-    const { fetchRelease } = require('./utils/GitHubAPI.js');
+    const { fetchRelease, verifyAsset } = require('./utils/GitHubAPI.js');
     const { createSamsungCertificate, resignPackage } = require('./utils/SamsungCertificateCreation.js');
     const { writeFileSync, readFileSync, readdirSync, statSync, mkdirSync, existsSync } = require('fs');
     const { setValue } = require('./utils/Buxton2.js');
     const { join, dirname } = require('path');
     const { parsePackage, installPackage, isValidPackageId } = require('./utils/PackageInstallation.js');
+    const { findInstallFailure, parseUninstallOutput } = require('./utils/shellOutput.js');
     const { Connection, Events } = require('./utils/wsCommunication.js');
     const { homedir, networkInterfaces, tmpdir } = require('os');
     const { execSync } = require('child_process');
     const AccessInfoHTMLPage = require('./utils/HTMLPage.js');
     const GitHubTokenHTMLPage = require('./utils/GitHubTokenHTMLPage.js');
-    const RemoteHTMLPage = require('./utils/RemoteHTMLPage.js');
+    // The /remote dashboard is plain static files (ES5 JS, so any browser
+    // works). Read once here; ncc copies them next to dist/index.js.
+    const remoteDashboard = {
+        html: readFileSync(join(__dirname, 'remote', 'dashboard.html'), 'utf8'),
+        js: readFileSync(join(__dirname, 'remote', 'dashboard.js'), 'utf8'),
+        css: readFileSync(join(__dirname, 'remote', 'dashboard.css'), 'utf8')
+    };
     const PushFile = require('./utils/FilePusher.js');
 
     let WebSocket;
@@ -114,7 +121,7 @@ module.exports.onStart = function () {
             if (payload.response === 2) {
                 setRemoteStatus({ kind: 'error', key: 'remote.needsCertificate' });
             } else if (payload.response === 0) {
-                const failed = String(payload.result || '').split('\n').filter(line => line.indexOf('install failed') !== -1)[0];
+                const failed = findInstallFailure(payload.result);
                 setRemoteStatus(failed ? { kind: 'error', key: 'installStatus.installFailed', args: { line: failed } } : { kind: 'done', key: 'installStatus.installed' });
             }
         }
@@ -184,7 +191,13 @@ module.exports.onStart = function () {
     // Browser main page: install a file from the PC, manage saved repos and
     // repo lists, open the token page.
     app.get(REMOTE_PATH, (_, res) => {
-        res.send(RemoteHTMLPage);
+        res.type('html').send(remoteDashboard.html);
+    });
+    app.get(REMOTE_PATH + '/dashboard.js', (_, res) => {
+        res.type('js').send(remoteDashboard.js);
+    });
+    app.get(REMOTE_PATH + '/dashboard.css', (_, res) => {
+        res.type('css').send(remoteDashboard.css);
     });
     app.get(REMOTE_PATH + '/api/state', (req, res) => {
         if (!checkPin(req, res)) return;
@@ -356,14 +369,9 @@ module.exports.onStart = function () {
         }
         result
             .then(output => {
-                const text = String(output || '').replace(/\0/g, '').trim();
-                const failRe = /fail|error|not allowed|not removable|invalid|no such|not installed|not exist/i;
-                const lines = text.split('\n').map(l => l.trim()).filter(l => l && !/^spend time/i.test(l));
-                // A guess only: the page double-checks with the TV app whether the app is gone.
-                const failed = !text || failRe.test(text);
-                const line = lines.filter(l => failRe.test(l))[0] || lines.slice(-1)[0] || '';
+                const { ok, text, line } = parseUninstallOutput(output, id);
                 logActivity({ kind: 'info', key: 'remote.uninstallFinished', args: { value: id, line: line || '-' } });
-                res.json({ ok: !failed, output: text, line });
+                res.json({ ok, output: text, line });
             })
             .catch(err => {
                 logActivity({ kind: 'error', key: 'remote.uninstallFailed', args: { value: id, line: err.message } });
@@ -651,7 +659,8 @@ module.exports.onStart = function () {
                                         return res.buffer();
                                     })
                                     .then(buffer => {
-                                        resignOrInstall(buffer)
+                                        verifyAsset(buffer, asset);
+                                        resignOrInstall(buffer);
                                     })
                                     .catch(err => {
                                         wsConn.send(wsConn.Event(Events.Error, `Error fetching release asset: ${err.message}`));
