@@ -1,9 +1,11 @@
 "use strict";
 
 const isTV = typeof tizen !== 'undefined';
-// Required due to svdca.samsungqbe.com certificate expiring and Samsung not doing anything.
-// Also for older Tizen TVs who had their root certificate break.
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+// Certificate checks stay on for the whole process. Only the Samsung
+// certificate hosts skip them (see utils/tls.js), and downloads retry
+// without them after a certificate error.
+const { RELAXED_HOSTS, scopeCertBypassToHosts, fetchWithCertFallback: fetchWithCertFallbackFor } = require('./utils/tls.js');
+scopeCertBypassToHosts(RELAXED_HOSTS);
 
 // To remove the DeprecationWarning displayed.
 process.removeAllListeners('warning');
@@ -12,7 +14,6 @@ module.exports.onStart = function () {
     console.log('Service started');
     const express = require('express');
     const fetch = require('node-fetch');
-    const https = require('https');
     const adbhost = require('adbhost');
     const {
         readConfig,
@@ -497,16 +498,7 @@ module.exports.onStart = function () {
     }
 
     function fetchWithCertFallback(url, options) {
-        return fetch(url, options).catch(err => {
-            const msg = String(err && err.message || err);
-            const certErr = /certificate|unable to get local issuer|self signed/i.test(msg);
-            if (!certErr) throw err;
-            console.warn('[TLS fallback] Retrying download with relaxed certificate validation for:', url);
-            return fetch(url, {
-                ...options,
-                agent: new https.Agent({ rejectUnauthorized: false })
-            });
-        });
+        return fetchWithCertFallbackFor(fetch, url, options);
     }
 
     wsServer.on('connection', (ws) => {
