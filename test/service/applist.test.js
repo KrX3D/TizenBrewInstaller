@@ -1,13 +1,14 @@
-// parseApplist lives inside the remote page's String.raw template, so it is
-// taken from the page text exactly as the browser gets it (this also catches
-// a lost String.raw, which would turn \s into s).
+// parseApplist lives in the browser script remote/dashboard.js, so it is
+// taken from the file text exactly as the browser gets it.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const page = require('../../client/services/tizenbrew-installer-service/utils/RemoteHTMLPage.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const page = fs.readFileSync(path.join(__dirname, '../../client/services/tizenbrew-installer-service/remote/dashboard.js'), 'utf8');
 
 function pageFunction(name) {
     const start = page.indexOf('function ' + name + '(');
-    assert.ok(start >= 0, name + ' not found in RemoteHTMLPage');
+    assert.ok(start >= 0, name + ' not found in dashboard.js');
     const end = page.indexOf('\n}\n', start);
     return new Function('return ' + page.slice(start, end + 2))();
 }

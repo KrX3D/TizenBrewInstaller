@@ -13,7 +13,7 @@ on:
 
 jobs:
   source-rules:
-    name: String.raw page, ES5 inline scripts, en/de keys
+    name: ES5 browser scripts, en/de keys
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

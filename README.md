@@ -56,8 +56,7 @@ Firewall/VLAN rule (e.g. UniFi): allow the phone or PC to reach the TV on TCP 80
 
 `.github/workflows/tv-runtime-checks.yaml` runs on every PR and push to `main` and fails when a change would break the TVs:
 
-- `utils/RemoteHTMLPage.js` stays one `String.raw` template: exactly two backticks, no `${`.
-- The inline scripts of `/remote` and `/github-token` parse as ES5 (Chrome 47).
+- `remote/dashboard.js` (the `/remote` page script) and the inline scripts of `/github-token` parse as ES5 (Chrome 47); `remote/dashboard.html` has no inline scripts.
 - The built service bundle (`dist/index.js`) compiles on Node 4.4.3 (Tizen 5.5). This checks syntax only, not runtime APIs such as `Buffer.from`.
 - `client/ui/src/lang/en.json` and `de.json` have the same keys.
 
