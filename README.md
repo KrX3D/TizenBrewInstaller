@@ -93,6 +93,17 @@ Privileges are declared in `client/config.xml`. The ones the newer features need
 | `http://developer.samsung.com/privilege/productinfo` | Model and firmware on the dashboard's TV & service page. |
 | `http://tizen.org/privilege/alarm` | The relaunch alarms after a self-update (see above). First release with it: v1.1.62. |
 
+## TV runtime checks
+
+`.github/workflows/tv-runtime-checks.yaml` runs on every PR and push to `main` and fails when a change would break the TVs:
+
+- `utils/RemoteHTMLPage.js` stays one `String.raw` template: exactly two backticks, no `${`.
+- The inline scripts of `/remote` and `/github-token` parse as ES5 (Chrome 47).
+- The built service bundle (`dist/index.js`) compiles on Node 4.4.3 (Tizen 5.5). This checks syntax only, not runtime APIs such as `Buffer.from`.
+- `client/ui/src/lang/en.json` and `de.json` have the same keys.
+
+Run the source checks locally with `npm install --prefix /tmp/tv-checks acorn@8` and `NODE_PATH=/tmp/tv-checks/node_modules node .github/scripts/check-tv-rules.js`.
+
 ## CI secrets
 
 The release workflow (`.github/workflows/build-release.yaml`) uses these repository secrets (Settings > Secrets and variables > Actions):

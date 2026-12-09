@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>TizenBrew Installer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/remote/dashboard.css">
+</head>
+<body>
+<div id="pinView" class="pinwrap hidden">
+  <div class="card">
+    <h2 data-t="pinTitle"></h2>
+    <p class="muted" data-t="pinHint"></p>
+    <div class="row"><input id="pinInput" class="t" type="text" inputmode="numeric" maxlength="6" autocomplete="off"><button id="pinSave" class="btn" data-t="pinSave"></button></div>
+    <p id="pinStatus" class="status err"></p>
+  </div>
+</div>
+
+<div id="appView" class="app hidden">
+  <div class="side">
+    <div class="logo">TizenBrew Installer</div>
+    <div id="tvLine" class="tvline"></div>
+    <div class="nav" id="nav">
+      <a data-view="overview" data-t="navOverview"></a>
+      <a data-view="install" data-t="navInstall"></a>
+      <a data-view="repos"><span data-t="navRepos"></span><span id="navRepoCount" class="pill p-gray"></span></a>
+      <a data-view="lists" data-t="navLists"></a>
+      <a data-view="apps"><span data-t="navApps"></span><span class="pill p-warn">beta</span></a>
+      <a data-view="tv" data-t="navTv"></a>
+      <a data-view="token"><span data-t="navToken"></span><span id="navToken" class="pill p-gray"></span></a>
+      <a data-view="backup" data-t="navBackup"></a>
+      <a data-view="console"><span data-t="navConsole"></span><span class="pill p-warn">beta</span></a>
+      <a data-view="log" data-t="navLog"></a>
+    </div>
+  </div>
+  <div class="main">
+
+    <section id="v-overview">
+      <h1 data-t="navOverview"></h1>
+      <div class="grid4">
+        <div class="card stat"><div class="muted" data-t="statInstaller"></div><div id="stInstaller" class="n"></div></div>
+        <div class="card stat"><div class="muted" data-t="statUpdates"></div><div id="stUpdates" class="n">…</div></div>
+        <div class="card stat"><div class="muted" data-t="statToken"></div><div id="stToken" class="n" style="font-size:14px"></div></div>
+        <div class="card stat"><div class="muted" data-t="statRate"></div><div id="stRate" class="n">…</div></div>
+      </div>
+      <div class="two">
+        <div class="card">
+          <div class="row" style="justify-content:space-between"><h2 data-t="reposTitle"></h2><button id="ovUpdateAll" class="btn sm hidden"></button></div>
+          <table id="ovRepos"></table>
+          <p class="mt"><a data-go="repos" data-t="manageRepos"></a></p>
+        </div>
+        <div>
+          <div class="card"><h2 data-t="installFile"></h2><div class="drop" id="ovDrop" data-t="dropHint"></div><p id="ovInstallStatus" class="status"></p></div>
+          <div class="card"><h2 data-t="lastActivity"></h2><div id="ovLog" class="log"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="v-install">
+      <h1 data-t="navInstall"></h1>
+      <div class="card">
+        <h2 data-t="installFile"></h2>
+        <p class="muted" data-t="installHint"></p>
+        <div class="drop mt" id="drop" data-t="dropHint"></div>
+        <input id="file" type="file" accept=".wgt,.tpk" class="hidden">
+        <progress id="uploadProgress" class="hidden mt" max="100" value="0"></progress>
+      </div>
+      <div class="card">
+        <h2 data-t="installUrl"></h2>
+        <p class="muted" data-t="installUrlHint"></p>
+        <div class="row mt"><input id="urlInput" class="t" type="text" placeholder="https://..." autocomplete="off" spellcheck="false"><button id="urlInstall" class="btn" data-t="installBtn"></button></div>
+      </div>
+      <div class="card"><h2 data-t="progress"></h2><p id="installStatus" class="status"></p><div id="installLog" class="log"></div></div>
+    </section>
+
+    <section id="v-repos">
+      <h1 data-t="reposTitle"></h1>
+      <div class="card">
+        <p class="muted" data-t="reposHint"></p>
+        <div class="row mt"><input id="repoInput" class="t" type="text" placeholder="owner/repo" autocomplete="off" spellcheck="false"><button id="repoAdd" class="btn" data-t="add"></button><button id="reposRefresh" class="btn sec" data-t="checkVersions"></button><button id="reposUpdateAll" class="btn sec" data-t="updateAll"></button></div>
+        <p id="reposStatus" class="status"></p>
+        <table id="repoTable"></table>
+      </div>
+    </section>
+
+    <section id="v-lists">
+      <h1 data-t="listsTitle"></h1>
+      <div class="card">
+        <p class="muted" data-t="listsHint"></p>
+        <div class="row mt"><input id="listInput" class="t" type="text" placeholder="owner/repo/path/list.md" autocomplete="off" spellcheck="false"><button id="listAdd" class="btn" data-t="add"></button><button id="listSync" class="btn sec" data-t="sync"></button></div>
+        <p id="listsStatus" class="status"></p>
+        <table id="listTable"></table>
+      </div>
+    </section>
+
+    <section id="v-apps">
+      <h1 data-t="appsTitle"></h1>
+      <div class="card">
+        <p class="muted" data-t="appsHint"></p>
+        <div class="warnbox" data-t="appsWarn"></div>
+        <div class="row"><input id="appFilter" class="t" type="text" autocomplete="off" spellcheck="false"><button id="appsReload" class="btn sec" data-t="reload"></button><button id="appsPreset" class="btn sec" data-t="presetBtn"></button><button id="appsExport" class="btn sec" data-t="exportList"></button><button id="appsUninstall" class="btn red" disabled></button></div>
+        <div class="row chips mt" id="appChips"></div>
+        <p id="appsStatus" class="status"></p>
+        <table id="appTable"></table>
+      </div>
+    </section>
+
+    <section id="v-tv">
+      <h1 data-t="navTv"></h1>
+      <div class="two">
+        <div class="card"><h2 data-t="tvInfo"></h2><table id="tvTable"></table></div>
+        <div class="card"><h2 data-t="serviceTitle"></h2><table id="svcTable"></table>
+          <div id="certBox" class="mt hidden"><p class="muted" data-t="certHint"></p><button id="certDelete" class="btn red sm" data-t="certDelete"></button><p id="certStatus" class="status"></p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="v-token">
+      <h1 data-t="navToken"></h1>
+      <div class="card">
+        <p id="tokenState" style="font-size:15px"></p>
+        <p id="tokenRate" class="muted"></p>
+        <p class="muted" data-t="tokenHint"></p>
+        <div class="row mt"><a class="btn sec" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=TizenBrew%20Installer&description=Raises%20the%20GitHub%20API%20limit%20for%20the%20TizenBrew%20Installer" data-t="tokenCreate"></a></div>
+        <div class="row mt"><input id="tokenInput" class="t" type="text" placeholder="github_pat_... / ghp_..." autocomplete="off" spellcheck="false"><button id="tokenSave" class="btn" data-t="tokenSave"></button><button id="tokenRemove" class="btn red hidden" data-t="tokenRemove"></button></div>
+        <p id="tokenStatus" class="status"></p>
+      </div>
+    </section>
+
+    <section id="v-backup">
+      <h1 data-t="navBackup"></h1>
+      <div class="two">
+        <div class="card"><h2 data-t="exportTitle"></h2><p class="muted" data-t="exportHint"></p>
+          <label class="row mt"><input id="bkToken" type="checkbox"> <span data-t="exportToken"></span></label>
+          <p class="mt"><button id="bkExport" class="btn" data-t="exportBtn"></button></p></div>
+        <div class="card"><h2 data-t="importTitle"></h2><p class="muted" data-t="importHint"></p>
+          <p class="mt"><input id="bkFile" type="file" accept=".json,application/json"></p>
+          <p><button id="bkImport" class="btn" data-t="importBtn"></button></p><p id="bkStatus" class="status"></p></div>
+      </div>
+    </section>
+
+    <section id="v-console">
+      <h1 data-t="navConsole"></h1>
+      <div class="card">
+        <p class="muted" data-t="consoleHint"></p>
+        <div class="row mt"><input id="consoleInput" class="t mono" type="text" placeholder="0 applist" autocomplete="off" spellcheck="false"><button id="consoleRun" class="btn" data-t="consoleRun"></button><button id="consoleClear" class="btn sec" data-t="consoleClear"></button></div>
+        <div class="row chips mt" id="consoleQuick"></div>
+        <pre id="consoleOut" class="console"></pre>
+      </div>
+    </section>
+
+    <section id="v-log">
+      <h1 data-t="navLog"></h1>
+      <div class="card"><div id="fullLog" class="log"></div></div>
+    </section>
+  </div>
+</div>
+
+<script src="/remote/dashboard.js"></script>
+</body>
+</html>

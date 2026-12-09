@@ -6,6 +6,7 @@
     "node_modules/has-symbols/",
     "node_modules/node-fetch/",
     "node_modules/tizen/node_modules/",
-    "node_modules/has-tostringtag/"
+    "node_modules/has-tostringtag/",
+    "remote/"
   ]
 }
