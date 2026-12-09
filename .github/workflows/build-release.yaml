@@ -163,6 +163,7 @@ jobs:
           sudo apt install -y expect zip coreutils
           npm install
           npm install -g @vercel/ncc wgt-to-usb "https://github.com/reisxd/tizen.js/tarball/${TIZENJS_REF}" @yao-pkg/pkg
+          npm run check:remote
           npm run build
           rm -rf node_modules
           rm -rf transpiled

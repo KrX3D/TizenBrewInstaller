@@ -1,0 +1,52 @@
+*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#e2e8f0;font-family:Inter,Segoe UI,Arial,sans-serif;font-size:14px}
+a{color:#c4b5fd}
+.app{display:flex;min-height:100vh}
+.side{width:230px;flex-shrink:0;background:#0f172a;border-right:1px solid #1e293b;padding:18px 12px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.logo{font-weight:800;color:#a78bfa;font-size:17px;padding:0 8px 4px}
+.tvline{padding:0 8px 16px;font-size:12px;color:#94a3b8}
+.tvline.ok{color:#6ee7b7}.tvline.warn{color:#fcd34d}.tvline.err{color:#fca5a5}
+.nav a{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border-radius:8px;color:#cbd5e1;text-decoration:none;margin-bottom:2px;cursor:pointer}
+.nav a:hover{background:#1e293b}.nav a.on{background:#1e1b4b;color:#c4b5fd}
+.main{flex:1;min-width:0;padding:24px 28px;max-width:1200px}
+h1{margin:0 0 16px;font-size:22px}
+.card{background:#111a2e;border:1px solid #1e293b;border-radius:14px;padding:18px;margin-bottom:16px}
+.card h2{margin:0 0 4px;font-size:16px}
+.muted{color:#94a3b8;font-size:13px}.small{font-size:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.two{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.stat .n{font-size:22px;font-weight:800;margin-top:6px;word-break:break-all}
+.btn{background:#7c3aed;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block;white-space:nowrap}
+.btn:hover{filter:brightness(1.1)}.btn:disabled{opacity:.45;cursor:default}
+.btn.sec{background:#1e293b;color:#cbd5e1;border:1px solid #334155}.btn.red{background:#7f1d1d;color:#fecaca}
+.btn.sm{padding:5px 10px;font-size:12px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.p-ok{background:#064e3b;color:#6ee7b7}.p-warn{background:#78350f;color:#fcd34d}.p-info{background:#1e3a8a;color:#bfdbfe}.p-gray{background:#1e293b;color:#94a3b8}.p-bad{background:#7f1d1d;color:#fecaca}.p-violet{background:#3b0764;color:#e9d5ff}
+input.t,select.t{background:#0b1220;border:1px solid #334155;border-radius:8px;color:#fff;padding:8px 10px;font-size:13px;min-width:0}
+input.t{flex:1}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mt{margin-top:12px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:8px;border-bottom:1px solid #1e293b;text-align:left;font-size:13px;vertical-align:middle}
+th{color:#94a3b8;font-weight:600;font-size:12px}
+td.act{text-align:right;white-space:nowrap}
+td.act .pill{white-space:normal;max-width:240px;text-align:left;border-radius:8px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
+.drop{border:2px dashed #475569;border-radius:12px;padding:30px;text-align:center;color:#94a3b8;cursor:pointer}
+.drop.over{border-color:#a78bfa;background:#1e1b4b}
+.status{min-height:1.4em;font-weight:600;margin-top:10px}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid #555;border-top-color:#a78bfa;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ok{color:#6ee7b7}.err{color:#fca5a5}.warn{color:#fcd34d}
+pre.console{background:#0b1220;border:1px solid #334155;border-radius:8px;padding:10px;margin:10px 0 0;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#e2e8f0}
+pre.console .cmd{color:#a78bfa}
+pre.console .err{color:#f87171}
+.log div{padding:5px 0;border-bottom:1px solid #1e293b;font-size:13px}
+.log .time{color:#64748b;margin-right:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.hidden{display:none!important}
+.chips .pill{cursor:pointer;padding:4px 10px;font-size:12px}
+.chips .pill.on{outline:2px solid #a78bfa}
+.warnbox{background:#2a1a05;border:1px solid #78350f;color:#fde68a;border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0}
+progress{width:100%;height:8px}
+.pinwrap{max-width:420px;margin:12vh auto}
+@media (max-width:900px){.app{flex-direction:column}.side{width:auto;height:auto;position:static}.grid4{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.nav{display:flex;flex-wrap:wrap;gap:4px}}
