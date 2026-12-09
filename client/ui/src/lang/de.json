@@ -7,7 +7,13 @@
         "debuggingNotEnabled": "Fehler: Verbindung zum SDB-Daemon konnte nicht hergestellt werden. Hast du die Host-PC-IP auf 127.0.0.1 gesetzt? Wenn ja, halte die Ein/Aus-Taste gedrückt, bis das Samsung-Logo erscheint.",
         "githubRateLimit": "GitHub-Limit erreicht: Ohne Token erlaubt GitHub nur 60 Anfragen pro Stunde. Versuche es nach {{time}} erneut oder hinterlege auf dem Startbildschirm einen GitHub-Token (GitHub-Token).",
         "githubRateLimitWithToken": "GitHub-Limit trotz deines Tokens erreicht. Versuche es nach {{time}} erneut.",
-        "githubBadToken": "GitHub hat den gespeicherten Token abgelehnt (abgelaufen, widerrufen oder falsch). Ersetze oder entferne ihn auf dem Startbildschirm (GitHub-Token)."
+        "githubBadToken": "GitHub hat den gespeicherten Token abgelehnt (abgelaufen, widerrufen oder falsch). Ersetze oder entferne ihn auf dem Startbildschirm (GitHub-Token).",
+        "badPackageId": "Das Paket hat eine ungültige Paket-ID in seiner config.xml und wurde nicht installiert.",
+        "installTimeout": "Die Installation wurde nicht innerhalb von 3 Minuten fertig. Prüfe am TV, ob die App installiert wurde."
+    },
+    "remote": {
+        "sdbTimeout": "Keine Verbindung zum TV-Dienst (sdb) innerhalb von 10 s.",
+        "notConnectedToTV": "Der PC ist nicht mit dem TV verbunden. Zuerst verbinden."
     },
     "installStatus": {
         "fetching": "Paket wird heruntergeladen...",

@@ -4,32 +4,30 @@ const JSZip = require('jszip');
 
 // Only wascmd is implemented, as pkgcmd (or native apps) are not available in Tizen 3.
 
-function installPackage(packagePath, id, adbClient) {
-    if (adbClient) {
-        // Install with vd_appinstall (wascmd wrapper for SDB)
-        return new Promise((resolve, reject) => {
-            const stream = adbClient.createStream(`shell:0 vd_appinstall ${id} ${packagePath}`);
-            let data = '';
-            stream.on('data', (chunk) => {
-                data += `${chunk}\n`;
-                if (data.indexOf('spend time') !== -1) resolve(data);
-            });
-            stream.on('error', (error) => {
-                reject(new Error(`ADB Error: ${error}`));
-            });
-            stream.on('end', () => {
-                resolve(data);
-            });
-            stream.on('close', () => {
-                resolve(data);
-            });
-        });
+// The package ID comes from the package's config.xml / tizen-manifest.xml and
+// ends up on a shell command line, so only plain IDs are allowed.
+const PACKAGE_ID_RE = /^[\w.-]{3,200}$/;
+function isValidPackageId(id) {
+    return typeof id === 'string' && PACKAGE_ID_RE.test(id);
+}
+
+// Large packages can take a while; past this the install counts as hung.
+const INSTALL_TIMEOUT_MS = 180000;
+
+// runShell: the service's sdb shell runner (one command at a time, time limit).
+// Without it (Tizen 3 on the TV) wascmd is run directly.
+function installPackage(packagePath, id, runShell) {
+    if (!isValidPackageId(id)) return Promise.reject(new Error('errors.badPackageId'));
+    if (runShell) {
+        // vd_appinstall is the wascmd wrapper sdb allows.
+        return runShell(`0 vd_appinstall ${id} ${packagePath}`, 'spend time', { timeoutMs: INSTALL_TIMEOUT_MS, failOnTimeout: true })
+            .then(output => String(output || ''));
     }
     try {
-        const output = execSync(`wascmd -i ${id} -p ${packagePath}`, { encoding: 'utf8' });
-        return output;
+        return Promise.resolve(execSync(`wascmd -i ${id} -p ${packagePath}`, { encoding: 'utf8', timeout: INSTALL_TIMEOUT_MS }));
     } catch (error) {
-        return error;
+        if (error.code === 'ETIMEDOUT') return Promise.reject(new Error('errors.installTimeout'));
+        return Promise.resolve(String(error.stdout || error.message));
     }
 }
 
@@ -69,5 +67,6 @@ function parsePackage(buffer) {
 
 module.exports = {
     installPackage,
+    isValidPackageId,
     parsePackage
 };

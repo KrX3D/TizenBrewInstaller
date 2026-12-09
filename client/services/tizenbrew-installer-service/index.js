@@ -26,7 +26,7 @@ module.exports.onStart = function () {
     const { writeFileSync, readFileSync, readdirSync, statSync, mkdirSync, existsSync } = require('fs');
     const { setValue } = require('./utils/Buxton2.js');
     const { join, dirname } = require('path');
-    const { parsePackage, installPackage } = require('./utils/PackageInstallation.js');
+    const { parsePackage, installPackage, isValidPackageId } = require('./utils/PackageInstallation.js');
     const { findInstallFailure, parseUninstallOutput } = require('./utils/shellOutput.js');
     const { Connection, Events } = require('./utils/wsCommunication.js');
     const { homedir, networkInterfaces, tmpdir } = require('os');
@@ -310,7 +310,11 @@ module.exports.onStart = function () {
     // sdb shell commands go one at a time; the TV allows only the
     // whitelisted "0 <command>" form (vd_appinstall, vd_appuninstall, applist...).
     let shellChain = Promise.resolve();
-    function runShell(command, doneMarker) {
+    // options.timeoutMs (default 60 s); options.failOnTimeout rejects with
+    // errors.installTimeout instead of returning the partial output.
+    function runShell(command, doneMarker, options) {
+        const timeoutMs = (options && options.timeoutMs) || 60000;
+        const failOnTimeout = !!(options && options.failOnTimeout);
         const run = () => {
             if (isTV && !isTizen3 && canConnectToDevice === false) return Promise.reject(new Error('errors.debuggingNotEnabled'));
             if (!isTV && (!adbClient || !isConnected)) return Promise.reject(new Error('remote.notConnectedToTV'));
@@ -320,17 +324,18 @@ module.exports.onStart = function () {
                 createAdbConnection(),
                 new Promise((_, reject) => setTimeout(() => reject(new Error('remote.sdbTimeout')), 10000))
             ]) : Promise.resolve(adbClient);
-            return getClient.then(client => new Promise((resolve) => {
+            return getClient.then(client => new Promise((resolve, reject) => {
                 let data = '';
                 let finished = false;
-                const finish = () => {
+                const finish = (timedOut) => {
                     if (finished) return;
                     finished = true;
                     clearTimeout(timer);
                     if (isTV) setTimeout(() => { try { client._stream.end(); client._stream.destroy(); } catch (_) {} }, 500);
-                    resolve(data);
+                    if (timedOut === true && failOnTimeout) reject(new Error('errors.installTimeout'));
+                    else resolve(data);
                 };
-                const timer = setTimeout(finish, 60000);
+                const timer = setTimeout(() => finish(true), timeoutMs);
                 const stream = client.createStream('shell:' + command);
                 stream.on('data', chunk => {
                     data += chunk;
@@ -340,9 +345,9 @@ module.exports.onStart = function () {
                 stream.on('error', err => { data += `\nERROR: ${err}`; finish(); });
                 // adbhost answers the device's CLSE with stream.end(), which
                 // only emits 'finish' (never 'end'/'close').
-                stream.on('finish', finish);
-                stream.on('end', finish);
-                stream.on('close', finish);
+                stream.on('finish', () => finish());
+                stream.on('end', () => finish());
+                stream.on('close', () => finish());
             }));
         };
         const next = shellChain.then(run, run);
@@ -354,7 +359,7 @@ module.exports.onStart = function () {
     app.post(REMOTE_PATH + '/api/uninstall', express.json({ limit: '4kb' }), (req, res) => {
         if (!checkPin(req, res)) return;
         const id = String((req.body && req.body.id) || '').trim();
-        if (!/^[\w.-]{3,200}$/.test(id)) return res.status(400).json({ code: 'badId', error: 'Invalid app ID.' });
+        if (!isValidPackageId(id)) return res.status(400).json({ code: 'badId', error: 'Invalid app ID.' });
         if (id === SELF_PACKAGE || id.indexOf(SELF_PACKAGE + '.') === 0) return res.status(400).json({ code: 'selfUninstall', error: 'The installer cannot uninstall itself.' });
         logActivity({ kind: 'info', key: 'remote.uninstalling', args: { value: id } });
         let result;
@@ -523,17 +528,27 @@ module.exports.onStart = function () {
             function parseAndInstall(buffer) {
                 parsePackage(buffer)
                     .then(pkg => {
+                        if (!pkg) throw new Error('no config.xml or tizen-manifest.xml');
+                        if (!isValidPackageId(pkg.packageId)) {
+                            wsConn.send(wsConn.Event(Events.Error, 'errors.badPackageId'));
+                            return;
+                        }
+                        const packagePath = `/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`;
+                        const reportResult = result => {
+                            wsConn.send(wsConn.Event(Events.InstallationStatus, 'installStatus.installed'));
+                            wsConn.send(wsConn.Event(Events.InstallPackage, { response: 0, result, packageInfo: { appId: pkg.appId } }));
+                        };
+                        const reportError = err => {
+                            const message = String(err && err.message || err);
+                            wsConn.send(wsConn.Event(Events.Error, message.includes('.') ? message : `Error installing package: ${message}`));
+                        };
                         wsConn.send(wsConn.Event(Events.InstallationStatus, 'installStatus.installing'));
                         if (isTV) {
                             if (!existsSync('/home/owner/share/tmp/sdk_tools')) mkdirRecursive(`/home/owner/share/tmp/sdk_tools`);
-                            writeFileSync(`/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`, buffer);
+                            writeFileSync(packagePath, buffer);
                         } else {
-                            PushFile(adbClient, `/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`, buffer, () => {
-                                installPackage(`/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`, pkg.packageId, adbClient)
-                                    .then(result => {
-                                        wsConn.send(wsConn.Event(Events.InstallationStatus, 'installStatus.installed'));
-                                        wsConn.send(wsConn.Event(Events.InstallPackage, { response: 0, result, packageInfo: { appId: pkg.appId } }));
-                                    });
+                            PushFile(adbClient, packagePath, buffer, () => {
+                                installPackage(packagePath, pkg.packageId, runShell).then(reportResult, reportError);
                             });
                             return;
                         }
@@ -551,27 +566,15 @@ module.exports.onStart = function () {
                         if (selfUpdate) wsConn.send(wsConn.Event(Events.SelfUpdate, { appId: pkg.appId }));
                         setTimeout(() => {
                             if (isTizen3 && isTV) {
-                                const result = installPackage(`/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`, pkg.packageId);
-                                setValue('db/sdk/develop/ip', 'string', '127.0.0.1');
-                                setValue('db/sdk/develop/mode', 'int32', '1');
-                                wsConn.send(wsConn.Event(Events.InstallationStatus, 'installStatus.installed'));
-                                wsConn.send(wsConn.Event(Events.InstallPackage, { response: 0, result, packageInfo: { appId: pkg.appId } }));
+                                installPackage(packagePath, pkg.packageId)
+                                    .then(result => {
+                                        setValue('db/sdk/develop/ip', 'string', '127.0.0.1');
+                                        setValue('db/sdk/develop/mode', 'int32', '1');
+                                        reportResult(result);
+                                    }, reportError);
                             } else if (isTV) {
-                                createAdbConnection()
-                                    .then(adbClient => {
-                                        installPackage(`/home/owner/share/tmp/sdk_tools/package.${pkg.isWgt ? 'wgt' : 'tpk'}`, pkg.packageId, adbClient)
-                                            .then(result => {
-                                                wsConn.send(wsConn.Event(Events.InstallationStatus, 'installStatus.installed'));
-                                                wsConn.send(wsConn.Event(Events.InstallPackage, { response: 0, result, packageInfo: { appId: pkg.appId } }));
-                                                setTimeout(() => {
-                                                    adbClient._stream.end();
-                                                    adbClient._stream.destroy();
-                                                }, 5000);
-                                            });
-                                    })
-                                    .catch(err => {
-                                        wsConn.send(wsConn.Event(Events.Error, err.message.includes('.') ? err.message : `Error creating ADB connection: ${err.message}`));
-                                    });
+                                // runShell opens and closes its own sdb connection.
+                                installPackage(packagePath, pkg.packageId, runShell).then(reportResult, reportError);
                             }
                         }, selfUpdate ? 1500 : 0);
                     })
