@@ -17,17 +17,26 @@ function fail(file, msg, line) {
     console.log('::error file=' + path.relative(root, file) + (line ? ',line=' + line : '') + '::' + msg);
 }
 
-// 1. RemoteHTMLPage.js is one String.raw template literal: a backtick ends it
-//    early and a dollar-brace starts an interpolation.
-function checkStringRaw(file) {
-    const src = fs.readFileSync(file, 'utf8');
-    const ticks = (src.match(/`/g) || []).length;
-    if (!/String\.raw`/.test(src)) fail(file, 'must stay a String.raw template literal');
-    if (ticks !== 2) fail(file, 'found ' + ticks + ' backticks, expected exactly 2 (open and close of the String.raw template)');
-    const lines = src.split('\n');
-    lines.forEach(function (line, i) {
-        if (line.indexOf('${') !== -1) fail(file, '"${" is not allowed inside the String.raw page', i + 1);
-    });
+// 1. The /remote dashboard script is a static file the browser loads as is:
+//    it must be ES5 (Chrome 47 on the TV) and dashboard.html must not carry
+//    inline scripts that skip this check.
+function checkEs5File(file) {
+    let src;
+    try { src = fs.readFileSync(file, 'utf8'); } catch (e) { fail(file, 'cannot read: ' + e.message); return; }
+    try {
+        acorn.parse(src, { ecmaVersion: 5, sourceType: 'script' });
+    } catch (e) {
+        const excerpt = (src.split('\n')[e.loc.line - 1] || '').trim().slice(0, 120);
+        fail(file, 'not ES5 (Chrome 47): ' + e.message + ' -> ' + excerpt, e.loc.line);
+    }
+}
+function checkNoInlineScripts(file) {
+    const html = fs.readFileSync(file, 'utf8');
+    const re = /<script([^>]*)>([\s\S]*?)<\/script>/gi;
+    let m;
+    while ((m = re.exec(html))) {
+        if (m[2].trim()) fail(file, 'inline <script> found; put it in dashboard.js so it is checked as ES5', html.slice(0, m.index).split('\n').length);
+    }
 }
 
 // 2. Inline scripts of the browser pages must be ES5 (Chrome 47 on the TV).
@@ -82,9 +91,9 @@ function checkLangKeys() {
     });
 }
 
-const remotePage = path.join(utils, 'RemoteHTMLPage.js');
-checkStringRaw(remotePage);
-checkEs5Scripts(remotePage);
+const remoteDir = path.join(root, 'client/services/tizenbrew-installer-service/remote');
+checkEs5File(path.join(remoteDir, 'dashboard.js'));
+checkNoInlineScripts(path.join(remoteDir, 'dashboard.html'));
 checkEs5Scripts(path.join(utils, 'GitHubTokenHTMLPage.js'));
 checkLangKeys();
 
@@ -92,4 +101,4 @@ if (failures) {
     console.log(failures + ' TV rule check(s) failed.');
     process.exit(1);
 }
-console.log('TV rule checks passed: String.raw page, ES5 inline scripts, en/de keys.');
+console.log('TV rule checks passed: ES5 dashboard and inline scripts, en/de keys.');
