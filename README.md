@@ -47,10 +47,51 @@ someone/else/more-repos.md   # another list: shown nested, removed again if this
 
 | Port | Direction | What | Reachable from the network |
 |---|---|---|---|
-| TCP 8091 | phone/PC → TV | Installer service. From the network only the browser pages answer: `/remote` (install a .wgt/.tpk or link, install/update saved repos, repo lists, list and uninstall TV apps, TV info, token, backup) and `/github-token`. Every action there needs the 6-digit PIN shown on the TV under **Browser access** (also in its QR code, new on every service start); after 5 wrong PINs in a minute it refuses for a minute. Everything else, including the WebSocket API, only answers the TV itself. | Only `/remote` and `/github-token` |
+| TCP 8091 | phone/PC → TV | Installer service. From the network only the browser pages answer: `/remote` (install a .wgt/.tpk or link, install/update saved repos, repo lists, list and uninstall TV apps, TV info, token, backup, [Console](#browser-console)) and `/github-token`. Every action there needs the 6-digit PIN shown on the TV under **Browser access** (also in its QR code, new on every service start); after 5 wrong PINs in a minute it refuses for a minute. Everything else, including the WebSocket API, only answers the TV itself. | Only `/remote` and `/github-token` |
 | TCP 4794 | phone/PC → TV | Page for pasting the Samsung certificate JSON while resigning (Tizen 7+). | Yes, while resigning |
 
 Firewall/VLAN rule (e.g. UniFi): allow the phone or PC to reach the TV on TCP 8091 for the browser pages, and on 4794 to resign. Nothing else is needed.
+
+## Browser console
+
+The dashboard at `http://<tv-ip>:8091/remote` has a **Console** page (German UI: **Konsole**, marked beta). It sends one command to the TV's sdb service and shows the text answer. Quick buttons run `0 applist` and `0 getduid`; arrow up/down brings back earlier commands.
+
+- The TV's sdbd decides what runs. Usually only the `0 <command>` forms are allowed (`0 applist`, `0 getduid`, `0 vd_appuninstall <id>` ...); other commands return an error or nothing.
+- One line, at most 1000 characters. Commands run one at a time; after 60 seconds the answer so far is returned.
+- Every command is written to the dashboard's Log page.
+- Developer mode must be on with Host PC IP `127.0.0.1`, otherwise the service has no sdb connection (`errors.debuggingNotEnabled`).
+
+The page calls `POST /remote/api/shell`, which you can also use directly. It needs the PIN (header `X-PIN`, or `pin` in the body or query) like every other `/remote` action:
+
+```sh
+curl -s -X POST http://<tv-ip>:8091/remote/api/shell \
+  -H 'Content-Type: application/json' -H 'X-PIN: <pin>' \
+  -d '{"command":"0 getduid"}'
+# {"ok":true,"output":"...","ms":412}
+```
+
+| Status | Body `code` | Meaning |
+|---|---|---|
+| 200 | – | `output` is the raw answer (max. 512 KB), `ms` the run time. |
+| 400 | `badCommand` | Empty, longer than 1000 characters, or contains a line break. |
+| 403 / 429 | `pin` / `pinLocked` | Wrong PIN / 5 wrong PINs in the last minute. |
+| 502 | e.g. `errors.debuggingNotEnabled`, `remote.sdbTimeout` | No sdb connection to the TV. |
+
+## Restart after a self-update (experimental)
+
+Installing the installer over itself closes the app on the TV. Just before that install, the service sends the TV app a `SelfUpdate` event (WebSocket event 12), and the app sets two `tizen.alarm` relaunch alarms, 25 s and 70 s later (`client/ui/src/utils/selfRelaunch.js`). The next start removes the leftover alarm. This applies to every install of the installer's own package on the TV: Saved Repos, dashboard upload or link, and USB.
+
+Whether the alarms survive an update of the same package depends on the firmware. If the app does not come back, start it by hand.
+
+## Permissions
+
+Privileges are declared in `client/config.xml`. The ones the newer features need:
+
+| Privilege | Used for |
+|---|---|
+| `http://tizen.org/privilege/application.info`, `http://tizen.org/privilege/package.info` | The dashboard's TV apps list (`tizen.application.getAppsInfo`, `tizen.package.getPackagesInfo`). |
+| `http://developer.samsung.com/privilege/productinfo` | Model and firmware on the dashboard's TV & service page. |
+| `http://tizen.org/privilege/alarm` | The relaunch alarms after a self-update (see above). First release with it: v1.1.62. |
 
 ## TV runtime checks
 
