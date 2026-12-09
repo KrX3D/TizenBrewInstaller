@@ -20,7 +20,7 @@ module.exports.onStart = function () {
         deleteConfig,
         tryFixConfigPermissions
     } = require('./utils/configuration.js');
-    const { fetchRelease } = require('./utils/GitHubAPI.js');
+    const { fetchRelease, verifyAsset } = require('./utils/GitHubAPI.js');
     const { createSamsungCertificate, resignPackage } = require('./utils/SamsungCertificateCreation.js');
     const { writeFileSync, readFileSync, readdirSync, statSync, mkdirSync, existsSync } = require('fs');
     const { setValue } = require('./utils/Buxton2.js');
@@ -648,7 +648,8 @@ module.exports.onStart = function () {
                                         return res.buffer();
                                     })
                                     .then(buffer => {
-                                        resignOrInstall(buffer)
+                                        verifyAsset(buffer, asset);
+                                        resignOrInstall(buffer);
                                     })
                                     .catch(err => {
                                         wsConn.send(wsConn.Event(Events.Error, `Error fetching release asset: ${err.message}`));
