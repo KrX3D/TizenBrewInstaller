@@ -2,6 +2,7 @@ import { normalizeRepo, fetchAllVersionInfo, fetchReleaseList } from './versionI
 import { parseListPath, syncRepoLists } from './repoLists.js';
 import { getGitHubToken, setGitHubToken, maskToken, githubFetch, looksLikeGitHubToken } from './githubToken.js';
 import { startQueue } from './installQueue.js';
+import { checkAppExists } from './appExists.js';
 
 // Handles requests from the browser page (http://<tv>:8091/remote), relayed
 // by the service. The TV app owns saved repos, lists and the token, and only
@@ -248,23 +249,8 @@ export function runRemoteRequest(request, client, installEvent) {
                 } catch (err) { resolve({ error: 'launchFailed: ' + (err && err.message) }); }
             });
         case 'appExists':
-            // Used after an uninstall: the shell output differs between
-            // firmwares, the app registry does not.
             if (!hasTizen() || !tizen.application.getAppInfo) return Promise.resolve({ error: 'noTizen' });
-            try {
-                tizen.application.getAppInfo(String(value));
-                return Promise.resolve({ data: { exists: true } });
-            } catch (err) {
-                if (err && err.name === 'NotFoundError') return Promise.resolve({ data: { exists: false } });
-                // Some firmwares throw a generic "get app info failed" for a
-                // missing app: compare with the error for an ID that cannot exist.
-                try {
-                    tizen.application.getAppInfo('zz' + Date.now() + '.missing');
-                } catch (probe) {
-                    if (probe && err && probe.name === err.name && probe.message === err.message) return Promise.resolve({ data: { exists: false } });
-                }
-                return Promise.resolve({ error: 'appsFailed: ' + ((err && (err.message || err.name)) || err) });
-            }
+            return Promise.resolve(checkAppExists(tizen.application, value));
         case 'tvInfo':
             return tvInfo();
         default:

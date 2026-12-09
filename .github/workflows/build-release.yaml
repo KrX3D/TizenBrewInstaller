@@ -34,7 +34,27 @@ env:
   TIZENJS_REF: 45b00106149d0c8eff74ead4a979c909dd80efd6
 
 jobs:
+  # Parsing and decision logic with sample TV output (test/). Runs before
+  # the build so a failing test never bumps the version.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install service and UI modules
+        run: |
+          (cd client/services/tizenbrew-installer-service && npm install)
+          (cd client/ui && npm install --force)
+
+      - name: Run tests
+        run: node --test test/service/*.test.js test/ui/*.test.mjs
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -163,6 +183,7 @@ jobs:
           sudo apt install -y expect zip coreutils
           npm install
           npm install -g @vercel/ncc wgt-to-usb "https://github.com/reisxd/tizen.js/tarball/${TIZENJS_REF}" @yao-pkg/pkg
+          npm run check:remote
           npm run build
           rm -rf node_modules
           rm -rf transpiled

@@ -1,0 +1,58 @@
+name: TV runtime checks
+
+# Cheap checks for the rules that break the TVs (Chrome 47 pages, Node 4.4.3
+# service on Tizen 5.5, en/de strings). No secrets, no release.
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  source-rules:
+    name: String.raw page, ES5 inline scripts, en/de keys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Install acorn
+        run: npm install --prefix "$RUNNER_TEMP/tv-checks" --no-save --no-audit --no-fund acorn@8
+
+      - name: Check TV rules
+        run: NODE_PATH="$RUNNER_TEMP/tv-checks/node_modules" node .github/scripts/check-tv-rules.js
+
+  service-node4:
+    name: Service bundle parses on Node 4.4.3
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Build service bundle
+        working-directory: client/services/tizenbrew-installer-service
+        run: |
+          npm ci --include=dev --no-audit --no-fund
+          npm run build
+
+      # The docker node:4.4.3 image uses a manifest format current Docker
+      # refuses, so use the official binary.
+      - name: Download Node 4.4.3
+        run: |
+          mkdir -p "$RUNNER_TEMP/node4"
+          curl -fsSL https://nodejs.org/dist/v4.4.3/node-v4.4.3-linux-x64.tar.xz | tar -xJ -C "$RUNNER_TEMP/node4" --strip-components=1
+          "$RUNNER_TEMP/node4/bin/node" -v
+
+      - name: Compile bundle with Node 4.4.3
+        run: |
+          "$RUNNER_TEMP/node4/bin/node" .github/scripts/check-node4-syntax.js \
+            client/services/tizenbrew-installer-service/dist/index.js
